@@ -1,10 +1,13 @@
 package com.ruchij.migration
 
 import com.ruchij.migration.config.MigrationServiceConfiguration
-import com.typesafe.config.ConfigFactory
+import com.typesafe.config.{ConfigFactory, ConfigResolveOptions}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 import pureconfig.ConfigSource
+
+import scala.jdk.CollectionConverters.*
+import scala.util.Try
 
 class MigrationServiceConfigurationSpec extends AnyFlatSpec with Matchers {
 
@@ -78,5 +81,26 @@ class MigrationServiceConfigurationSpec extends AnyFlatSpec with Matchers {
     val result = MigrationServiceConfiguration.load(ConfigSource.fromConfig(config))
 
     result.isLeft mustBe true
+  }
+
+  // The application.conf that ships, resolved with `variables` as the only environment variables, so that a variable
+  // set on the machine running the tests cannot hide a setting the shipped configuration fails to provide
+  private def packagedConfiguration(variables: Map[String, String]) =
+    Try {
+      ConfigFactory
+        .parseResources("application.conf")
+        .withFallback(ConfigFactory.parseMap(variables.asJava))
+        .resolve(ConfigResolveOptions.defaults().setUseSystemEnvironment(false))
+    }.map(config => MigrationServiceConfiguration.load(ConfigSource.fromConfig(config)))
+
+  "The packaged application.conf" should "read the database URL from DATABASE_URL" in {
+    val databaseUrl = "jdbc:postgresql://postgres:5432/video-downloader"
+
+    packagedConfiguration(Map("DATABASE_URL" -> databaseUrl)).get.map(_.databaseConfiguration.url) mustBe
+      Right(databaseUrl)
+  }
+
+  it should "fail without DATABASE_URL, since there is no default database" in {
+    packagedConfiguration(Map.empty).get.isLeft mustBe true
   }
 }

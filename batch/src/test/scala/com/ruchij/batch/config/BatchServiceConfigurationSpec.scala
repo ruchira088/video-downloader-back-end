@@ -12,6 +12,7 @@ import com.ruchij.core.config.{
 }
 import com.ruchij.core.messaging.PubSub.PubsubType
 import com.ruchij.core.test.IOSupport.runIO
+import com.ruchij.core.test.PackagedConfiguration
 import com.ruchij.migration.config.DatabaseConfiguration
 import org.http4s.implicits.*
 import org.scalatest.flatspec.AnyFlatSpec
@@ -539,4 +540,34 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
     }
   }
 
+  // The specs above read inline fixtures, so these check the configuration that actually ships. The proxy URL is
+  // needed because the packaged http-proxy-configuration block is always present.
+  private val RequiredVariables =
+    Map(
+      "SPA_SITE_RENDERER" -> "http://spa-renderer:8000",
+      "HTTP_PROXY_URL" -> "http://forward-proxy:8888",
+      "PUBSUB_TYPE" -> "doobie"
+    )
+
+  "The packaged application.conf" should "read the database URL from DATABASE_URL, for the messaging database too" in
+    runIO {
+      val databaseUrl = "jdbc:postgresql://postgres:5432/video-downloader"
+
+      BatchServiceConfiguration
+        .parse[IO](PackagedConfiguration(RequiredVariables + ("DATABASE_URL" -> databaseUrl)))
+        .map { configuration =>
+          configuration.databaseConfiguration.url mustBe databaseUrl
+          configuration.pubsubConfiguration.databaseConfiguration.map(_.url) mustBe Some(databaseUrl)
+        }
+    }
+
+  it should "fail without DATABASE_URL, since there is no default database" in runIO {
+    BatchServiceConfiguration.parse[IO](PackagedConfiguration(RequiredVariables)).attempt.map { result =>
+      val message = result.left.map(_.getMessage).left.getOrElse("")
+
+      // Each block on its own, since a default in either one would let the app start against the wrong database
+      message must include("at 'database-configuration.url'")
+      message must include("at 'pubsub-configuration.database-configuration.url'")
+    }
+  }
 }

@@ -129,9 +129,17 @@ sbt "development/run"
 
 **Option 3: Individual Services**
 
-These need a running PostgreSQL database, given by `DATABASE_URL` (plus `DATABASE_USER` and `DATABASE_PASSWORD`).
+These need the backing services already running. The API and batch also expect Redis on `localhost:6379` by
+default, and the default Kafka messaging needs Kafka and Schema Registry; `PUBSUB_TYPE=doobie` uses PostgreSQL instead.
 
 ```bash
+# Settings the services need; DATABASE_USER and DATABASE_PASSWORD default to empty
+export DATABASE_URL="jdbc:postgresql://localhost:5432/video-downloader"
+export DATABASE_USER="..." DATABASE_PASSWORD="..."
+export SPA_SITE_RENDERER="http://localhost:8001"
+export HTTP_PROXY_URL="http://localhost:8888"
+export KAFKA_BROKERS="localhost:9092" SCHEMA_REGISTRY="http://localhost:8081"
+
 # API server (default: http://localhost:8000)
 sbt "api/run"
 
