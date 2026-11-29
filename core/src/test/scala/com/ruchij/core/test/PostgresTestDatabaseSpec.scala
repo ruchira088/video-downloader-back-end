@@ -8,7 +8,7 @@ import org.scalatest.matchers.must.Matchers
 
 class PostgresTestDatabaseSpec extends AnyFlatSpec with Matchers with PostgresTestDatabase {
 
-  "PostgresTestDatabase" should "connect to PostgreSQL, not to H2 in PostgreSQL mode" in runIO {
+  "PostgresTestDatabase" should "connect to PostgreSQL" in runIO {
     transactor.use { transaction =>
       transaction(sql"SELECT version()".query[String].unique).map { version =>
         version must startWith("PostgreSQL")

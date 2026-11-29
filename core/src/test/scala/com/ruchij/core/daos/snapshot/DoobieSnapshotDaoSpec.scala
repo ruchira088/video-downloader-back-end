@@ -11,7 +11,7 @@ import com.ruchij.core.daos.snapshot.models.Snapshot
 import com.ruchij.core.daos.video.DoobieVideoDao
 import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.daos.videometadata.models.{CustomVideoSite, VideoMetadata}
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.types.Clock
 import doobie.ConnectionIO
@@ -25,8 +25,6 @@ import org.scalatest.matchers.must.Matchers
 
 import scala.concurrent.duration.*
 import scala.language.postfixOps
-
-class H2DoobieSnapshotDaoSpec extends DoobieSnapshotDaoSpec with H2TestDatabase
 
 class PostgresDoobieSnapshotDaoSpec extends DoobieSnapshotDaoSpec with PostgresTestDatabase
 

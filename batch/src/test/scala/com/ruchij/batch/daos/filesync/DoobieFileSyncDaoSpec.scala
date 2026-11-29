@@ -3,7 +3,7 @@ package com.ruchij.batch.daos.filesync
 import cats.effect.IO
 import cats.~>
 import com.ruchij.batch.daos.filesync.models.FileSync
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.types.Clock
 import doobie.ConnectionIO
@@ -11,8 +11,6 @@ import java.time.Instant
 import org.scalatest.OptionValues
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
-
-class H2DoobieFileSyncDaoSpec extends DoobieFileSyncDaoSpec with H2TestDatabase
 
 class PostgresDoobieFileSyncDaoSpec extends DoobieFileSyncDaoSpec with PostgresTestDatabase
 

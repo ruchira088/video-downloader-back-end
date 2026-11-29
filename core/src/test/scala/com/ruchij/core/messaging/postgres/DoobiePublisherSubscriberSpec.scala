@@ -27,24 +27,12 @@ import org.scalatest.matchers.must.Matchers
 import java.sql.SQLTransientConnectionException
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.duration.*
 import scala.language.postfixOps
 
 class PostgresDoobiePublisherSubscriberSpec extends DoobiePublisherSubscriberSpec(PostgresContainer.create[IO])
-
-class H2DoobiePublisherSubscriberSpec
-    extends DoobiePublisherSubscriberSpec(
-      Resource.eval(IO.delay(UUID.randomUUID().toString.take(8))).map { databaseName =>
-        DatabaseConfiguration(
-          s"jdbc:h2:mem:doobie-messaging-$databaseName;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
-          "",
-          ""
-        )
-      }
-    )
 
 abstract class DoobiePublisherSubscriberSpec(databaseConfiguration: Resource[IO, DatabaseConfiguration])
     extends AnyFlatSpec

@@ -129,6 +129,8 @@ sbt "development/run"
 
 **Option 3: Individual Services**
 
+These need a running PostgreSQL database, given by `DATABASE_URL` (plus `DATABASE_USER` and `DATABASE_PASSWORD`).
+
 ```bash
 # API server (default: http://localhost:8000)
 sbt "api/run"
@@ -180,8 +182,8 @@ Copy `key.pem` and `cert.pem` to `nginx/ssl/`
 | `IMAGE_FOLDER` | Path to store thumbnails | `./images` |
 | `VIDEO_FOLDER` | Path to store videos | `./videos` |
 | `OTHER_VIDEO_FOLDERS` | Additional video directories | - |
-| `DATABASE_URL` | PostgreSQL JDBC URL | H2 in-memory |
-| `DATABASE_USER` | Database username | `sa` |
+| `DATABASE_URL` | PostgreSQL JDBC URL (required) | - |
+| `DATABASE_USER` | Database username | - |
 | `DATABASE_PASSWORD` | Database password | - |
 | `REDIS_HOSTNAME` | Redis host | `localhost` |
 | `REDIS_PORT` | Redis port | `6379` |
@@ -371,9 +373,9 @@ sbt viewCoverageResults
 
 ### Test Infrastructure
 
-- **Unit tests**: In-memory H2 database
-- **Integration tests**: TestContainers (PostgreSQL, Kafka, Redis)
-- **Embedded services**: H2 database plus embedded Kafka and Schema Registry for isolated testing
+- **Unit tests**: Mocked services, with no database
+- **Database and integration tests**: TestContainers (PostgreSQL, Kafka, Schema Registry, Redis), so Docker must be
+  running
 
 ## Messaging
 

@@ -8,8 +8,7 @@ import com.ruchij.core.daos.doobie.DoobieTransactor
 import com.ruchij.core.daos.scheduling.DoobieSchedulingDao
 import com.ruchij.core.daos.workers.models.WorkerStatus
 import com.ruchij.core.external.CoreResourcesProvider
-import com.ruchij.core.external.containers.RedisContainer
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
+import com.ruchij.core.external.containers.{PostgresContainer, RedisContainer}
 import com.ruchij.core.messaging.PubSub.PubsubType
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.migration.MigrationApp
@@ -30,7 +29,7 @@ class BatchAppSpec extends AnyFlatSpec with Matchers {
     val resources =
       for {
         redisConfiguration <- RedisContainer.create[IO]
-        databaseConfiguration <- new EmbeddedCoreResourcesProvider[IO].databaseConfiguration
+        databaseConfiguration <- PostgresContainer.create[IO]
         _ <- Resource.eval {
           MigrationApp.migration[IO](CoreResourcesProvider.migrationServiceConfiguration(databaseConfiguration))
         }

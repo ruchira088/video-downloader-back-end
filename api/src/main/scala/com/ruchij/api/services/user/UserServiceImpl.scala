@@ -184,6 +184,6 @@ class UserServiceImpl[F[_]: RandomGenerator.Of[UUID]: Sync: Clock, G[_]: MonadTh
 
 object UserServiceImpl {
 
-  /** The SQLSTATE that both PostgreSQL and H2 report for a unique constraint violation */
+  /** The SQLSTATE that PostgreSQL reports for a unique constraint violation */
   val UniqueViolationSqlState = "23505"
 }

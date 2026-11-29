@@ -33,17 +33,6 @@ import scala.concurrent.duration.*
 
 class PostgresDoobieSchedulingDaoTransitionSpec extends DoobieSchedulingDaoTransitionSpec(PostgresContainer.create[IO])
 
-class H2DoobieSchedulingDaoTransitionSpec
-    extends DoobieSchedulingDaoTransitionSpec(
-      Resource.eval(IO.delay(UUID.randomUUID().toString.take(8))).map { databaseName =>
-        DatabaseConfiguration(
-          s"jdbc:h2:mem:scheduling-transition-$databaseName;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
-          "",
-          ""
-        )
-      }
-    )
-
 abstract class DoobieSchedulingDaoTransitionSpec(databaseConfiguration: Resource[IO, DatabaseConfiguration])
     extends AnyFlatSpec
     with Matchers

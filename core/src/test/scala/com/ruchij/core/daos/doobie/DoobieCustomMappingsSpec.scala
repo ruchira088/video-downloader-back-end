@@ -1,29 +1,40 @@
 package com.ruchij.core.daos.doobie
 
 import cats.effect.IO
+import cats.effect.unsafe.implicits.global
 import com.ruchij.core.daos.scheduling.models.SchedulingStatus
 import com.ruchij.core.daos.videometadata.models.VideoSite
+import com.ruchij.core.external.containers.PostgresContainer
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.migration.config.DatabaseConfiguration
 import doobie.implicits.*
 import org.http4s.{MediaType, Uri}
 import java.time.Instant
 import com.ruchij.core.types.TimeUtils
+import org.scalatest.BeforeAndAfterAll
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 
 import java.nio.file.{Path, Paths}
 import scala.concurrent.duration.*
 
-class DoobieCustomMappingsSpec extends AnyFlatSpec with Matchers {
+class DoobieCustomMappingsSpec extends AnyFlatSpec with Matchers with BeforeAndAfterAll {
 
   import DoobieCustomMappings.given
 
-  private val dbConfig = DatabaseConfiguration(
-    s"jdbc:h2:mem:test-custom-mappings-${System.currentTimeMillis()};MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
-    "",
-    ""
-  )
+  // One container for the suite: every test creates tables of its own
+  private var dbConfigAndRelease: (DatabaseConfiguration, IO[Unit]) = scala.compiletime.uninitialized
+
+  private def dbConfig: DatabaseConfiguration = dbConfigAndRelease._1
+
+  override protected def beforeAll(): Unit = {
+    dbConfigAndRelease = PostgresContainer.create[IO].allocated.unsafeRunSync()
+    super.beforeAll()
+  }
+
+  override protected def afterAll(): Unit =
+    try super.afterAll()
+    finally Option(dbConfigAndRelease).foreach { case (_, release) => release.unsafeRunSync() }
 
   "videoSitePut and videoSiteGet" should "round-trip VideoSite values" in runIO {
     DoobieTransactor.create[IO](dbConfig).use { transactor =>

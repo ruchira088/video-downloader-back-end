@@ -50,8 +50,6 @@ object Dependencies {
 
   lazy val postgresql = "org.postgresql" % "postgresql" % "42.7.15"
 
-  lazy val h2 = "com.h2database" % "h2" % "2.5.252"
-
   lazy val apacheTika = "org.apache.tika" % "tika-core" % "4.2.0"
 
   lazy val redis4CatsEffects = "dev.profunktor" %% "redis4cats-effects" % "2.0.6"
@@ -59,8 +57,6 @@ object Dependencies {
   lazy val redis4catsStreams = "dev.profunktor" %% "redis4cats-streams" % "2.0.6"
 
   lazy val jbcrypt = "org.mindrot" % "jbcrypt" % "0.4"
-
-  lazy val embeddedKafkaSchemaRegistry = "io.github.embeddedkafka" %% "embedded-kafka-schema-registry" % "8.4.1"
 
   private val TestContainersVersion = "2.0.5"
 

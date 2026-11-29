@@ -13,7 +13,6 @@ import com.ruchij.core.daos.scheduling.DoobieSchedulingDao
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload
 import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.external.containers.ContainerCoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.types.Clock
 import doobie.{ConnectionIO, Fragment}
@@ -41,7 +40,7 @@ class DoobieFallbackSyncDaoSpec extends AnyFlatSpec with Matchers {
       DoobieSchedulingDao.insert(video).void
 
   "DoobieFallbackSyncDao" should "read videos with their permission user ids" in runIO {
-    new EmbeddedCoreResourcesProvider[IO].transactor.use { transaction =>
+    new ContainerCoreResourcesProvider[IO].transactor.use { transaction =>
       val dao = new DoobieFallbackSyncDao(DoobieSchedulingDao, DoobieVideoPermissionDao, pageSize = 2)
 
       // `scheduledVideoDownload` fixes the URL and thumbnail path, both unique columns; give each of the five
@@ -118,13 +117,7 @@ class DoobieFallbackSyncDaoSpec extends AnyFlatSpec with Matchers {
       later.isAfter(first) mustBe true
     }
 
-  "DoobieFallbackSyncDao.currentTimestamp" should "read the database clock on H2" in runIO {
-    new EmbeddedCoreResourcesProvider[IO].transactor.use {
-      checkCurrentTimestamp(Fragment.const(s"SET TIME ZONE '$SessionTimeZone'").update.run.void)
-    }
-  }
-
-  it should "read the database clock on Postgres" in runIO {
+  "DoobieFallbackSyncDao.currentTimestamp" should "read the database clock" in runIO {
     new ContainerCoreResourcesProvider[IO].transactor.use {
       checkCurrentTimestamp(Fragment.const(s"SET LOCAL TIME ZONE '$SessionTimeZone'").update.run.void)
     }
@@ -167,11 +160,7 @@ class DoobieFallbackSyncDaoSpec extends AnyFlatSpec with Matchers {
     }
   }
 
-  "DoobieFallbackSyncDao.timestamped" should "read under one snapshot on H2" in runIO {
-    new EmbeddedCoreResourcesProvider[IO].transactor.use(checkTimestampedReadSeesOneSnapshot)
-  }
-
-  it should "read under one snapshot on Postgres" in runIO {
+  "DoobieFallbackSyncDao.timestamped" should "read under one snapshot" in runIO {
     new ContainerCoreResourcesProvider[IO].transactor.use(checkTimestampedReadSeesOneSnapshot)
   }
 }

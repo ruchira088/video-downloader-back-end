@@ -24,6 +24,7 @@ sbt "development/run"        # Run everything (migrations + API + batch) in one 
 sbt "api/run"                # API server only (default: http://localhost:8000)
 sbt "batch/run"              # Batch worker only
 sbt "migrationApplication/run"   # Run Flyway migrations
+                             # (these three need a running PostgreSQL, given by DATABASE_URL)
 
 sbt "api/Universal/packageBin"   # Package a distributable app (also batch, migrationApplication)
 
@@ -39,8 +40,9 @@ letting a hung container or connection stall the run. For timing-dependent code,
 (virtual time) over real sleeps. `coverageAggregate` fails the build when combined coverage drops below 90%
 statements or 85% branches (set on the root project only, in `build.sbt`).
 
-DAO specs are abstract over `TestDatabase` (core test sources) and run twice: `H2<Name>` mixes in `H2TestDatabase`,
-`Postgres<Name>` mixes in `PostgresTestDatabase`, which copies a migrated template database in one container per test.
+Every test that needs a database runs on PostgreSQL in a TestContainers container; there is no in-memory database.
+DAO specs are abstract over `TestDatabase` (core test sources), and `Postgres<Name>` mixes in `PostgresTestDatabase`,
+which starts one container per suite and copies a migrated template database in it for each test.
 The project's `Clock[IO]` reads the wall clock, so under `TestControl` use a clock built on `IO.realTime` instead.
 
 Tests log only warnings and errors (`core/src/test/resources/logback-test.xml`, shared by every module). Keep it that
@@ -98,12 +100,13 @@ used for auth session tokens, health checks, and dynamic config (`ConfigurationS
 
 **ResourcesProvider pattern** (the `external/` packages in the *test* sources of core, api, and batch).
 `CoreResourcesProvider` / `ApiResourcesProvider` abstract where external services come from, with implementations
-for `local` (already-running services), `containers` (TestContainers), and `embedded` (embedded Redis/Kafka). Tests
-and `DevelopmentApp` (whose compile scope depends on those test configurations) use these; production parses
-`application.conf` instead, and the packaged apps do not ship TestContainers or the embedded services.
+for `local` (already-running services) and `containers` (TestContainers). Tests and `DevelopmentApp` (whose compile
+scope depends on those test configurations) use these; production parses `application.conf` instead, and the packaged
+apps do not ship TestContainers.
 
 **Configuration.** PureConfig reads each module's `src/main/resources/application.conf`; every setting has an env-var
-override (`${?VAR}`). Default DB is in-memory H2 in PostgreSQL mode; production uses PostgreSQL.
+override (`${?VAR}`). PostgreSQL is the only supported database, and `DATABASE_URL` has no default, so an app started
+without it fails at startup instead of running against a database that loses its data.
 
 **BuildInfo.** Packaged apps generate `BuildInfo` objects (git branch/commit, build timestamp) under the
 `com.eed3si9n.ruchij.*` packages via sbt-buildinfo — defined in `packagedApp(...)` in `build.sbt`.

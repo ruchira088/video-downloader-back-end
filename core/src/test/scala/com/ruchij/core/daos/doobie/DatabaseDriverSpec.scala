@@ -11,12 +11,6 @@ class DatabaseDriverSpec extends AnyFlatSpec with Matchers {
     result mustBe Right(DatabaseDriver.PostgreSQL)
   }
 
-  it should "parse H2 connection URL" in {
-    val result = DatabaseDriver.parseFromConnectionUrl("jdbc:h2:mem:testdb")
-
-    result mustBe Right(DatabaseDriver.H2)
-  }
-
   it should "parse PostgreSQL URL with various hosts" in {
     val urls = List(
       "jdbc:postgresql://localhost:5432/mydb",
@@ -30,17 +24,9 @@ class DatabaseDriverSpec extends AnyFlatSpec with Matchers {
     }
   }
 
-  it should "parse H2 URLs with various configurations" in {
-    val urls = List(
-      "jdbc:h2:mem:test",
-      "jdbc:h2:file:/data/test",
-      "jdbc:h2:tcp://localhost/~/test",
-      "jdbc:h2:mem:test;MODE=PostgreSQL"
-    )
-
-    urls.foreach { url =>
-      DatabaseDriver.parseFromConnectionUrl(url) mustBe Right(DatabaseDriver.H2)
-    }
+  // H2 was supported until it was removed, so a leftover H2 URL must fail at startup instead of being accepted
+  it should "return Left for an H2 connection URL" in {
+    DatabaseDriver.parseFromConnectionUrl("jdbc:h2:mem:test;MODE=PostgreSQL").isLeft mustBe true
   }
 
   it should "return Left for unsupported connection URLs" in {
@@ -64,31 +50,21 @@ class DatabaseDriverSpec extends AnyFlatSpec with Matchers {
     result.isLeft mustBe true
   }
 
-  it should "be case insensitive for driver names in URL" in {
-    // The implementation uses toLowerCase, so this should work
+  it should "match the lower-case driver name in the URL" in {
     DatabaseDriver.parseFromConnectionUrl("jdbc:postgresql://localhost/test") mustBe Right(DatabaseDriver.PostgreSQL)
-    DatabaseDriver.parseFromConnectionUrl("jdbc:h2:mem:test") mustBe Right(DatabaseDriver.H2)
   }
 
-  "DatabaseDriver.values" should "contain PostgreSQL and H2" in {
-    val values = DatabaseDriver.values
-
-    values must contain(DatabaseDriver.PostgreSQL)
-    values must contain(DatabaseDriver.H2)
-    values must have size 2
+  "DatabaseDriver.values" should "contain only PostgreSQL" in {
+    DatabaseDriver.values.toList mustBe List(DatabaseDriver.PostgreSQL)
   }
 
   "DatabaseDriver.PostgreSQL" should "have correct driver class name" in {
     DatabaseDriver.PostgreSQL.driver mustBe "org.postgresql.Driver"
   }
 
-  "DatabaseDriver.H2" should "have correct driver class name" in {
-    DatabaseDriver.H2.driver mustBe "org.h2.Driver"
-  }
-
   "DatabaseDriver" should "be an Enum" in {
     DatabaseDriver.withName("PostgreSQL") mustBe DatabaseDriver.PostgreSQL
-    DatabaseDriver.withName("H2") mustBe DatabaseDriver.H2
+    an[NoSuchElementException] should be thrownBy DatabaseDriver.withName("H2")
   }
 
   it should "throw for invalid enum names" in {
@@ -97,6 +73,5 @@ class DatabaseDriverSpec extends AnyFlatSpec with Matchers {
 
   "entryName" should "return the correct names" in {
     DatabaseDriver.PostgreSQL.entryName mustBe "PostgreSQL"
-    DatabaseDriver.H2.entryName mustBe "H2"
   }
 }

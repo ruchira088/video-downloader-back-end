@@ -6,7 +6,7 @@ import com.ruchij.api.test.data.ApiTestData
 import com.ruchij.core.daos.resource.DoobieFileResourceDao
 import com.ruchij.core.daos.resource.models.FileResource
 import com.ruchij.core.daos.video.DoobieVideoDao
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.services.models.Order
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.test.data.CoreTestData
@@ -16,8 +16,6 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 
 import java.time.Duration
-
-class H2DoobiePlaylistDaoSpec extends DoobiePlaylistDaoSpec with H2TestDatabase
 
 class PostgresDoobiePlaylistDaoSpec extends DoobiePlaylistDaoSpec with PostgresTestDatabase
 

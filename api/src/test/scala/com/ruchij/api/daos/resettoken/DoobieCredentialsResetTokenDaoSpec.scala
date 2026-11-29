@@ -5,13 +5,11 @@ import cats.implicits.*
 import com.ruchij.api.daos.resettoken.models.CredentialsResetToken
 import com.ruchij.api.daos.user.DoobieUserDao
 import com.ruchij.api.daos.user.models.{Email, Role, User}
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.types.TimeUtils
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
-
-class H2DoobieCredentialsResetTokenDaoSpec extends DoobieCredentialsResetTokenDaoSpec with H2TestDatabase
 
 class PostgresDoobieCredentialsResetTokenDaoSpec extends DoobieCredentialsResetTokenDaoSpec with PostgresTestDatabase
 

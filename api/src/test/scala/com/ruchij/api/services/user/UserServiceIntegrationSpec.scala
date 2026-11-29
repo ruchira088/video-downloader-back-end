@@ -25,7 +25,6 @@ import com.ruchij.core.daos.videowatchhistory.models.VideoWatchHistory
 import com.ruchij.core.exceptions.ValidationException
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.ContainerCoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.services.repository.InMemoryRepositoryService
 import com.ruchij.core.test.IOSupport.{error, runIO}
 import com.ruchij.core.test.data.CoreTestData
@@ -39,14 +38,11 @@ import java.util.concurrent.ConcurrentHashMap
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration.*
 
-/** Runs UserServiceImpl against real DAOs, on both H2 (PostgreSQL mode) and PostgreSQL. */
+/** Runs UserServiceImpl against real DAOs, on PostgreSQL. */
 class UserServiceIntegrationSpec extends AnyFlatSpec with Matchers {
 
   private val providers: List[(String, () => CoreResourcesProvider[IO])] =
-    List(
-      "H2" -> (() => new EmbeddedCoreResourcesProvider[IO]),
-      "PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO])
-    )
+    List("PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO]))
 
   /** Simulates two sign-ups racing past the email check, so that only the database can catch the duplicate */
   private object RacingUserDao extends UserDao[ConnectionIO] {

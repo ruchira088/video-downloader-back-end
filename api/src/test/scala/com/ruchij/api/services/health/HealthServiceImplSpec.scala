@@ -7,13 +7,13 @@ import com.ruchij.api.services.health.models.{HealthCheck, HealthStatus}
 import com.ruchij.api.services.health.models.kv.HealthCheckKey.HealthCheckKeySpace
 import com.ruchij.api.services.health.models.messaging.HealthCheckMessage
 import com.ruchij.core.config.{SpaSiteRendererConfiguration, StorageConfiguration}
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.kv.{InMemoryKeyValueStore, KeySpacedKeyValueStore}
 import com.ruchij.core.messaging.inmemory.Fs2PubSub
 import com.ruchij.core.services.repository.InMemoryRepositoryService
 import com.ruchij.core.services.video.YouTubeVideoDownloader
 import com.ruchij.core.services.video.models.{VideoAnalysisResult, YTDownloaderProgress}
 import com.ruchij.core.test.IOSupport.runIO
+import com.ruchij.core.test.PostgresTestDatabase
 import fs2.Stream
 import fs2.concurrent.Topic
 import org.http4s.client.Client
@@ -24,9 +24,8 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 
 import java.util.concurrent.ConcurrentHashMap
-import scala.concurrent.ExecutionContext.Implicits.global
 
-class HealthServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory {
+class HealthServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory with PostgresTestDatabase {
   "healthCheck" should "be healthy when all the services are healthy" in
     runHealthCheck(proxiedHttpStatus = Status.Ok, directHttpStatus = Status.Ok) { (healthCheck: HealthCheck) =>
       healthCheck.isHealthy mustBe true
@@ -66,7 +65,7 @@ class HealthServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory {
     assertion: HealthCheck => Unit
   ): Unit =
     runIO {
-      new EmbeddedCoreResourcesProvider[IO].transactor.use { transactor =>
+      transactor.use { transactor =>
         given (ConnectionIO ~> IO) = transactor
 
         for {

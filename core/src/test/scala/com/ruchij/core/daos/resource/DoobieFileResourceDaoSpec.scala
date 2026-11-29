@@ -3,13 +3,11 @@ package com.ruchij.core.daos.resource
 import cats.effect.IO
 import com.ruchij.core.daos.resource.models.FileResource
 import com.ruchij.core.test.IOSupport.runIO
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.types.Clock
 import org.http4s.MediaType
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
-
-class H2DoobieFileResourceDaoSpec extends DoobieFileResourceDaoSpec with H2TestDatabase
 
 class PostgresDoobieFileResourceDaoSpec extends DoobieFileResourceDaoSpec with PostgresTestDatabase
 

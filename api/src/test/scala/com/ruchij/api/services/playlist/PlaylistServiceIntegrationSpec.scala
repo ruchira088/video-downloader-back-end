@@ -18,7 +18,6 @@ import com.ruchij.core.daos.video.models.Video
 import com.ruchij.core.exceptions.{ResourceNotFoundException, ValidationException}
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.ContainerCoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.services.models.Order
 import com.ruchij.core.services.repository.RepositoryService
 import com.ruchij.core.test.IOSupport.{error, runIO}
@@ -34,14 +33,11 @@ import org.scalatest.matchers.must.Matchers
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.duration.*
 
-/** Runs PlaylistServiceImpl against real DAOs, on both H2 (PostgreSQL mode) and PostgreSQL. */
+/** Runs PlaylistServiceImpl against real DAOs, on PostgreSQL. */
 class PlaylistServiceIntegrationSpec extends AnyFlatSpec with Matchers with OptionValues {
 
   private val providers: List[(String, () => CoreResourcesProvider[IO])] =
-    List(
-      "H2" -> (() => new EmbeddedCoreResourcesProvider[IO]),
-      "PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO])
-    )
+    List("PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO]))
 
   private val storageConfiguration = StorageConfiguration("videos", "images", List.empty)
 

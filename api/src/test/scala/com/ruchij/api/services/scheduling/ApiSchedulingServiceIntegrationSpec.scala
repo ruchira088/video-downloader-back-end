@@ -21,7 +21,6 @@ import com.ruchij.core.daos.video.models.Video
 import com.ruchij.core.exceptions.ValidationException
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.ContainerCoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.kv.{InMemoryKeyValueStore, KeySpacedKeyValueStore}
 import com.ruchij.core.services.config.ConfigurationServiceImpl
 import com.ruchij.core.services.scheduling.models.WorkerStatusUpdate
@@ -35,14 +34,11 @@ import org.scalatest.matchers.must.Matchers
 
 import scala.concurrent.ExecutionContext.Implicits.global
 
-/** Runs ApiSchedulingServiceImpl against real DAOs, on both H2 (PostgreSQL mode) and PostgreSQL. */
+/** Runs ApiSchedulingServiceImpl against real DAOs, on PostgreSQL. */
 class ApiSchedulingServiceIntegrationSpec extends AnyFlatSpec with Matchers with MockFactory {
 
   private val providers: List[(String, () => CoreResourcesProvider[IO])] =
-    List(
-      "H2" -> (() => new EmbeddedCoreResourcesProvider[IO]),
-      "PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO])
-    )
+    List("PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO]))
 
   private val OtherUser: User =
     User("bob.doe", CoreTestData.Timestamp, "Bob", "Doe", Email("bob.doe@gmail.com"), Role.User)

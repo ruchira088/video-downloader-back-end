@@ -1,11 +1,10 @@
 package com.ruchij.core.daos.doobie
 
 import com.ruchij.core.types.{EnumEntry, EnumValues}
-import org.{h2, postgresql}
+import org.postgresql
 
 enum DatabaseDriver(val driver: String) extends EnumEntry {
   case PostgreSQL extends DatabaseDriver(classOf[postgresql.Driver].getName)
-  case H2 extends DatabaseDriver(classOf[h2.Driver].getName)
 }
 
 object DatabaseDriver extends EnumValues[DatabaseDriver] {

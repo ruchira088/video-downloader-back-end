@@ -10,7 +10,6 @@ import com.ruchij.core.daos.resource.DoobieFileResourceDao
 import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.ContainerCoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.test.data.CoreTestData
 import com.ruchij.migration.config.DatabaseConfiguration
@@ -28,10 +27,7 @@ import scala.util.Try
 class PlaylistAndUserMigrationSpec extends AnyFlatSpec with Matchers {
 
   private val providers: List[(String, () => CoreResourcesProvider[IO])] =
-    List(
-      "H2" -> (() => new EmbeddedCoreResourcesProvider[IO]),
-      "PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO])
-    )
+    List("PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO]))
 
   private def flyway(databaseConfiguration: DatabaseConfiguration, target: String): Flyway =
     Flyway

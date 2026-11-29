@@ -16,7 +16,6 @@ import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.daos.videowatchhistory.DoobieVideoWatchHistoryDao
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.ContainerCoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.services.repository.RepositoryService
 import com.ruchij.core.services.video.VideoServiceImpl
 import com.ruchij.core.test.IOSupport.runIO
@@ -36,10 +35,7 @@ import scala.concurrent.duration.*
 class PlaylistVideoDeletionSpec extends AnyFlatSpec with Matchers with OptionValues {
 
   private val providers: List[(String, () => CoreResourcesProvider[IO])] =
-    List(
-      "H2" -> (() => new EmbeddedCoreResourcesProvider[IO]),
-      "PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO])
-    )
+    List("PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO]))
 
   private val playlistDao = new DoobiePlaylistDao(DoobieVideoDao)
 

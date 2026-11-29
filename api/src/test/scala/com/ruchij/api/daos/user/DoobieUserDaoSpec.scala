@@ -2,13 +2,11 @@ package com.ruchij.api.daos.user
 
 import cats.effect.IO
 import com.ruchij.api.daos.user.models.{Email, Role, User}
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.types.TimeUtils
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
-
-class H2DoobieUserDaoSpec extends DoobieUserDaoSpec with H2TestDatabase
 
 class PostgresDoobieUserDaoSpec extends DoobieUserDaoSpec with PostgresTestDatabase
 

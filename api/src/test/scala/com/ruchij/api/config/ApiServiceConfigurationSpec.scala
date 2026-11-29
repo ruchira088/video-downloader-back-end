@@ -48,7 +48,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:video-downloader;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false"
+          url = "jdbc:postgresql://localhost:5432/video-downloader"
 
           user = ""
           user = $${?DATABASE_USER}
@@ -102,11 +102,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
       ApiServiceConfiguration(
         HttpConfiguration(ipv4"127.0.0.1", port"80", Some(Set("*.localhost", "*.ruchij.com"))),
         StorageConfiguration("./videos", "./images", List("./video-folder-1", "./video-folder-2")),
-        DatabaseConfiguration(
-          "jdbc:h2:mem:video-downloader;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
-          "",
-          ""
-        ),
+        DatabaseConfiguration("jdbc:postgresql://localhost:5432/video-downloader", "", ""),
         RedisConfiguration("localhost", 6379, Some("redis-password")),
         AuthenticationConfiguration(30 days),
         PubsubConfiguration(
@@ -144,7 +140,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -210,7 +206,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -302,7 +298,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -366,7 +362,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -424,7 +420,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -486,7 +482,7 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }

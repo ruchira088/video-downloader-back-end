@@ -3,8 +3,7 @@ package com.ruchij.core.messaging
 import cats.effect.IO
 import com.redis.testcontainers.RedisContainer as RedisTestContainer
 import com.ruchij.core.config.{KafkaConfiguration, PubsubConfiguration, RedisConfiguration}
-import com.ruchij.core.external.containers.{ContainerCoreResourcesProvider, RedisContainer}
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
+import com.ruchij.core.external.containers.{ContainerCoreResourcesProvider, PostgresContainer, RedisContainer}
 import com.ruchij.core.messaging.PubSub.PubsubType
 import com.ruchij.core.test.IOSupport.runIO
 import org.http4s.Uri
@@ -17,7 +16,8 @@ import scala.concurrent.duration.*
 
 class MessagingConnectivitySpec extends AnyFlatSpec with Matchers {
   "Messaging connectivity" should "use the configured messaging database without requiring migrated tables" in runIO {
-    new EmbeddedCoreResourcesProvider[IO].databaseConfiguration
+    PostgresContainer
+      .create[IO]
       .flatMap { config =>
         PubSub.provider[IO](PubsubConfiguration(PubsubType.Doobie, None, None, Some(config)))
       }

@@ -12,8 +12,7 @@ import com.ruchij.api.test.matchers.*
 import com.ruchij.api.test.utils.JsonUtils
 import com.ruchij.core.config.*
 import com.ruchij.core.external.CoreResourcesProvider
-import com.ruchij.core.external.containers.RedisContainer
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
+import com.ruchij.core.external.containers.{PostgresContainer, RedisContainer}
 import com.ruchij.core.messaging.PubSub.PubsubType
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.migration.MigrationApp
@@ -36,7 +35,7 @@ class ApiAppSpec extends AnyFlatSpec with Matchers {
   private val httpApp: Resource[IO, HttpApp[IO]] =
     for {
       redisConfiguration <- RedisContainer.create[IO]
-      databaseConfiguration <- new EmbeddedCoreResourcesProvider[IO].databaseConfiguration
+      databaseConfiguration <- PostgresContainer.create[IO]
       _ <- Resource.eval {
         MigrationApp.migration[IO](CoreResourcesProvider.migrationServiceConfiguration(databaseConfiguration))
       }

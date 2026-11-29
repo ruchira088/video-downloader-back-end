@@ -8,7 +8,6 @@ import com.ruchij.api.test.data.ApiTestData
 import com.ruchij.core.daos.video.DoobieVideoDao
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.ContainerCoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
 import com.ruchij.core.services.models.Order
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.test.data.CoreTestData
@@ -21,14 +20,11 @@ import org.scalatest.matchers.must.Matchers
 import java.util.concurrent.{CountDownLatch, TimeUnit}
 import scala.concurrent.ExecutionContext.Implicits.global
 
-/** Paging and concurrent updates of playlists, run against both H2 and PostgreSQL. */
+/** Paging and concurrent updates of playlists, run against PostgreSQL. */
 class DoobiePlaylistDaoConsistencySpec extends AnyFlatSpec with Matchers with OptionValues {
 
   private val providers: List[(String, () => CoreResourcesProvider[IO])] =
-    List(
-      "H2" -> (() => new EmbeddedCoreResourcesProvider[IO]),
-      "PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO])
-    )
+    List("PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO]))
 
   private val playlistDao = new DoobiePlaylistDao(DoobieVideoDao)
 

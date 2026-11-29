@@ -8,7 +8,7 @@ import com.ruchij.core.messaging.PubSub.PubsubType
 import com.ruchij.core.messaging.PublisherSubscriberSpec.TestMessage
 import com.ruchij.core.messaging.PublisherSubscriberSpec.TestMessage.given
 import com.ruchij.core.external.CoreResourcesProvider
-import com.ruchij.core.external.embedded.EmbeddedCoreResourcesProvider
+import com.ruchij.core.external.containers.PostgresContainer
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.migration.MigrationApp
 import fs2.Stream
@@ -91,7 +91,8 @@ class PubSubSpec extends AnyFlatSpec with Matchers {
   }
 
   it should "share a single transactor between Doobie-backed topics" in runIO {
-    new EmbeddedCoreResourcesProvider[IO].databaseConfiguration
+    PostgresContainer
+      .create[IO]
       .flatMap { databaseConfiguration =>
         Resource
           .eval(MigrationApp.migration[IO](CoreResourcesProvider.migrationServiceConfiguration(databaseConfiguration)))

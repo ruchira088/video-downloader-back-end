@@ -22,9 +22,6 @@ Compile / scalacOptions ++= Seq("-Wnonunit-statement", "-Wvalue-discard")
 Test / scalacOptions --= Seq("-Wnonunit-statement", "-Wvalue-discard")
 resolvers ++= Seq("Confluent" at "https://packages.confluent.io/maven/", "jitpack" at "https://jitpack.io")
 dependencyOverrides ++= nettyOverrides
-// The Kafka broker that embedded Kafka runs in the tests is only published for Scala 2.13, and depends on the
-// Scala 2.13 build of scala-logging, which clashes with the Scala 3 build used here
-excludeDependencies += ExclusionRule("com.typesafe.scala-logging", "scala-logging_2.13")
 Test / parallelExecution := true
 Test / testForkedParallel := true
 
@@ -49,7 +46,7 @@ lazy val migrationApplication =
   packagedApp("migrationApplication", "./migration-application", "com.eed3si9n.ruchij.migration")
     .settings(
       libraryDependencies ++=
-        Seq(catsEffect, flywayCore, flywayPostgresql, h2, postgresql, pureconfig) ++ logging,
+        Seq(catsEffect, flywayCore, flywayPostgresql, postgresql, pureconfig) ++ logging,
       libraryDependencies ++= Seq(scalaTest).map(_ % Test)
     )
 
@@ -70,7 +67,6 @@ lazy val core =
           fs2KafkaVulkan,
           vulkanGeneric,
           kafkaAvroSerializer,
-          h2,
           doobie,
           doobieHikari,
           pureconfig,
@@ -81,13 +77,12 @@ lazy val core =
           sentry,
           perceptualHash
         ) ++ logging ++ circe ++
-          // The resource providers under core/src/test (TestContainers, embedded Kafka) back the test suites and
+          // The resource providers under core/src/test (TestContainers) back the test suites and
           // DevelopmentApp; keeping them out of the compile scope keeps them out of the packaged applications.
           Seq(
             scalaTest,
             scalaMock,
             catsEffectTestkit,
-            embeddedKafkaSchemaRegistry,
             testContainers,
             kafkaTestContainer,
             postgresqlTestContainer,

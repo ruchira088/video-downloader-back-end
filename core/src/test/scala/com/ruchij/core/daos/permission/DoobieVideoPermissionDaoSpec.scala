@@ -9,7 +9,7 @@ import com.ruchij.core.daos.scheduling.DoobieSchedulingDao
 import com.ruchij.core.daos.scheduling.models.{ScheduledVideoDownload, SchedulingStatus}
 import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.daos.videometadata.models.{CustomVideoSite, VideoMetadata}
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.types.Clock
 import doobie.ConnectionIO
@@ -24,8 +24,6 @@ import scala.concurrent.duration.*
 import scala.language.postfixOps
 import doobie.implicits.*
 import com.ruchij.core.daos.doobie.DoobieCustomMappings.given
-
-class H2DoobieVideoPermissionDaoSpec extends DoobieVideoPermissionDaoSpec with H2TestDatabase
 
 class PostgresDoobieVideoPermissionDaoSpec extends DoobieVideoPermissionDaoSpec with PostgresTestDatabase
 

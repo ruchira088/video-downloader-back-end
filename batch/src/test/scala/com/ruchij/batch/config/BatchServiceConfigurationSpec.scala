@@ -50,7 +50,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:video-downloader;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false"
+          url = "jdbc:postgresql://localhost:5432/video-downloader"
           url = $${?DATABASE_URL}
 
           user = "my-user"
@@ -103,11 +103,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
       BatchServiceConfiguration(
         StorageConfiguration("./videos", "./images", List("./video-folder-1", "./video-folder-2")),
         WorkerConfiguration(10, java.time.LocalTime.MIDNIGHT, java.time.LocalTime.MIDNIGHT, "test-suite"),
-        DatabaseConfiguration(
-          "jdbc:h2:mem:video-downloader;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_UPPER=false",
-          "my-user",
-          "my-password"
-        ),
+        DatabaseConfiguration("jdbc:postgresql://localhost:5432/video-downloader", "my-user", "my-password"),
         PubsubConfiguration(
           PubsubType.Kafka,
           Some(KafkaConfiguration("local", "kafka-cluster:9092", uri"http://kafka-cluster:8081")),
@@ -168,7 +164,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -230,7 +226,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -325,7 +321,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -386,7 +382,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -441,7 +437,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }
@@ -501,7 +497,7 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
         }
 
         database-configuration {
-          url = "jdbc:h2:mem:test"
+          url = "jdbc:postgresql://localhost:5432/test"
           user = ""
           password = ""
         }

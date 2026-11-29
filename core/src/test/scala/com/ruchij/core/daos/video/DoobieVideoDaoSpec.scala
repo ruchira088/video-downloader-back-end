@@ -11,7 +11,7 @@ import com.ruchij.core.daos.scheduling.models.{RangeValue, SchedulingStatus}
 import com.ruchij.core.daos.video.models.Video
 import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.daos.videometadata.models.{CustomVideoSite, VideoMetadata, VideoSite}
-import com.ruchij.core.test.{H2TestDatabase, PostgresTestDatabase, TestDatabase}
+import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.services.models.{Order, SortBy}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.types.Clock
@@ -26,8 +26,6 @@ import org.scalatest.matchers.must.Matchers
 
 import scala.concurrent.duration.*
 import scala.language.postfixOps
-
-class H2DoobieVideoDaoSpec extends DoobieVideoDaoSpec with H2TestDatabase
 
 class PostgresDoobieVideoDaoSpec extends DoobieVideoDaoSpec with PostgresTestDatabase
 
