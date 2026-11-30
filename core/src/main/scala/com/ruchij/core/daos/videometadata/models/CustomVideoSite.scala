@@ -14,6 +14,7 @@ import com.ruchij.core.types.{EnumEntry, EnumValues}
 import org.http4s.circe.decodeUri
 import org.http4s.implicits.*
 import org.http4s.{Query, Uri}
+import org.jsoup.nodes.Element
 import io.circe.parser as JsonParser
 import io.circe.generic.auto.*
 
@@ -98,6 +99,49 @@ object CustomVideoSite extends EnumValues[CustomVideoSite] {
         .singleElement[F]("time")
         .flatMapF(JsoupSelector.text[F])
         .flatMapF(parseDuration[F])
+  }
+
+  case object FreePornVideos extends HtmlCustomVideoSite {
+    // Without "www." so that links to the bare domain, which the site redirects to www, match as well
+    override val hostname: String = "freepornvideos.xxx"
+
+    private val Resolution: Regex = "(\\d+)p".r
+
+    private def resolution(source: Element): Int =
+      source.attr("label") match {
+        case Resolution(pixels) => pixels.toIntOption.getOrElse(0)
+        case _ => 0
+      }
+
+    /** Picks the highest-resolution `<source>`. The `get_file` URL redirects to a CDN URL that is locked to the
+      * requesting IP and expires, which is fine because the batch worker resolves it again at download time.
+      */
+    override def downloadUri[F[_]: MonadThrow]: Selector[F, Uri] =
+      JsoupSelector
+        .nonEmptyElementList[F](".player video source[src]")
+        .flatMap(sources => JsoupSelector.src[F](sources.toList.maxBy(resolution)))
+
+    override def title[F[_]: MonadThrow]: Selector[F, String] =
+      JsoupSelector.extractText[F]("#tab_video_info h1")
+
+    override def thumbnailUri[F[_]: MonadThrow]: Selector[F, Uri] =
+      JsoupSelector
+        .singleElement[F](".player video[poster]")
+        .flatMapF(JsoupSelector.attribute[F](_, "poster"))
+        .flatMap(uriString => JsoupSelector.stringToUri[F](uriString).local[WebPage](_.uri))
+
+    /** Read from the Open Graph tag, in seconds. The player's `.vjs-duration-display` is filled in by JavaScript, so it
+      * is not in the HTML that Jsoup parses.
+      */
+    override def duration[F[_]: MonadThrow]: Selector[F, FiniteDuration] =
+      JsoupSelector
+        .singleElement[F]("meta[property='video:duration']")
+        .flatMapF(JsoupSelector.attribute[F](_, "content"))
+        .flatMapF { seconds =>
+          seconds.trim.toLongOption
+            .map(FiniteDuration(_, TimeUnit.SECONDS))
+            .toType[F, Throwable](ValidationException(s"""Unable to parse "$seconds" as a duration in seconds"""))
+        }
   }
 
   case object PornOne extends HtmlCustomVideoSite {

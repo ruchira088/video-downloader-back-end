@@ -48,6 +48,28 @@ class CustomVideoSiteSelectorsSpec extends AnyFlatSpec with Matchers {
     }
   }
 
+  "FreePornVideos selectors" should "extract the video metadata and pick the highest-resolution source" in runIO {
+    val webPage =
+      fixture("freepornvideos.html", uri"https://www.freepornvideos.xxx/videos/1234/sample/")
+
+    for {
+      title <- FreePornVideos.title[IO].run(webPage)
+      thumbnail <- FreePornVideos.thumbnailUri[IO].run(webPage)
+      duration <- FreePornVideos.duration[IO].run(webPage)
+      downloadUri <- FreePornVideos.downloadUri[IO].run(webPage)
+    } yield {
+      title mustBe "FreePornVideos sample video"
+      thumbnail mustBe uri"https://img.freepornvideos.xxx/1234/medium@2x/1.jpg"
+      duration mustBe 39.minutes + 23.seconds
+      downloadUri mustBe uri"https://www.freepornvideos.xxx/get_file/1/def/1234/1234_2160m.mp4/"
+    }
+  }
+
+  it should "match links to both the www and the bare domain" in {
+    FreePornVideos.test(uri"https://www.freepornvideos.xxx/videos/1234/sample/") mustBe true
+    FreePornVideos.test(uri"https://freepornvideos.xxx/videos/1234/sample/") mustBe true
+  }
+
   "PornOne selectors" should "extract the video metadata from the embedded JSON metadata" in runIO {
     val webPage = fixture("pornone.html", uri"https://pornone.com/video/277968339/")
 

@@ -56,7 +56,19 @@ object CoreEnumNamesSpec {
       EnumNames(
         "CustomVideoSite",
         CustomVideoSite.values.toList,
-        List("FreshPorno", "PornOne", "SpankBang", "XFreeHD", "SxyPrn", "TXXX", "UPornia", "HClips", "HotMovs", "HdZog")
+        List(
+          "FreshPorno",
+          "FreePornVideos",
+          "PornOne",
+          "SpankBang",
+          "XFreeHD",
+          "SxyPrn",
+          "TXXX",
+          "UPornia",
+          "HClips",
+          "HotMovs",
+          "HdZog"
+        )
       )(_.entryName, CustomVideoSite.withNameInsensitiveOption),
       EnumNames("DatabaseDriver", DatabaseDriver.values.toList, List("PostgreSQL"))(
         _.entryName,
