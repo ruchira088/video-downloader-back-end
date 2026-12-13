@@ -4,7 +4,7 @@ object Dependencies {
   val ScalaVersion = "3.10.1"
   private val Http4sVersion = "0.23.39"
   private val CirceVersion = "0.14.17"
-  private val FlywayVersion = "13.13.0"
+  private val FlywayVersion = "13.14.0"
 
   lazy val http4sDsl = "org.http4s" %% "http4s-dsl" % Http4sVersion
 
@@ -20,7 +20,7 @@ object Dependencies {
 
   lazy val catsEffectTestkit = "org.typelevel" %% "cats-effect-testkit" % CatsEffectVersion
 
-  lazy val fs2Kafka = "org.typelevel" %% "fs2-kafka" % "4.2.1"
+  lazy val fs2Kafka = "org.typelevel" %% "fs2-kafka" % "4.3.0"
 
   lazy val fs2KafkaVulkan = "org.typelevel" %% "fs2-kafka-vulcan" % "4.2.0"
 
@@ -40,7 +40,7 @@ object Dependencies {
 
   lazy val jsoup = "org.jsoup" % "jsoup" % "1.24.1"
 
-  private val PureconfigVersion = "0.17.11"
+  private val PureconfigVersion = "0.17.12"
 
   lazy val pureconfig = "com.github.pureconfig" %% "pureconfig-core" % PureconfigVersion
 
@@ -50,7 +50,7 @@ object Dependencies {
 
   lazy val postgresql = "org.postgresql" % "postgresql" % "42.7.15"
 
-  lazy val apacheTika = "org.apache.tika" % "tika-core" % "4.2.0"
+  lazy val apacheTika = "org.apache.tika" % "tika-core" % "4.3.0"
 
   lazy val redis4CatsEffects = "dev.profunktor" %% "redis4cats-effects" % "2.0.6"
 
@@ -72,7 +72,7 @@ object Dependencies {
 
   lazy val logstashLogbackEncoder = "net.logstash.logback" % "logstash-logback-encoder" % "9.0"
 
-  lazy val scalaLogging = "com.typesafe.scala-logging" %% "scala-logging" % "3.9.6"
+  lazy val scalaLogging = "com.typesafe.scala-logging" %% "scala-logging" % "4.0.0"
 
   lazy val scalaTest = "org.scalatest" %% "scalatest" % "3.2.20"
 
@@ -80,11 +80,11 @@ object Dependencies {
 
   lazy val pegdown = "org.pegdown" % "pegdown" % "1.6.0"
 
-  lazy val sentry = "io.sentry" % "sentry" % "8.66.0"
+  lazy val sentry = "io.sentry" % "sentry" % "8.68.0"
 
   lazy val perceptualHash = "dev.brachtendorf" % "JImageHash" % "1.0.0"
 
-  private val AwsSdkVersion = "2.59.15"
+  private val AwsSdkVersion = "2.60.4"
 
   // The fallback sync clients use the async Netty HTTP client, so the SDK's default synchronous client is left out.
   private val awsApache5Client = ExclusionRule("software.amazon.awssdk", "apache5-client")
@@ -97,7 +97,7 @@ object Dependencies {
   // and eviction alone would leave the DNS resolver modules that only lettuce uses on the older one. Pinning every
   // Netty module keeps them on a single version.
   // Keep this equal to the `netty.version` property in the aws-sdk-java-pom of AwsSdkVersion (4.1.138.Final for
-  // 2.59.15), and check it on every SDK bump: these overrides win over whatever the SDK asks for, so leaving this
+  // 2.60.4), and check it on every SDK bump: these overrides win over whatever the SDK asks for, so leaving this
   // behind would silently downgrade netty-nio-client's Netty to a version the SDK was never built or tested against.
   private val NettyVersion = "4.1.138.Final"
 
