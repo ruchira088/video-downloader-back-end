@@ -57,18 +57,17 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects(uri"https://www.youtube.com/watch?v=test123", ApiTestData.NormalUser.id)
       .returns(IO.pure(NewlyScheduled(testScheduledDownload)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = POST, uri = uri"/schedule", headers = authHeaders)
-            .withEntity(json"""{"url": "https://www.youtube.com/watch?v=test123"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Created)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = POST, uri = uri"/schedule", headers = authHeaders)
+          .withEntity(json"""{"url": "https://www.youtube.com/watch?v=test123"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Created)
         }
+      }
   }
 
   it should "return Ok when video is already scheduled" in runIO {
@@ -80,18 +79,17 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects(uri"https://www.youtube.com/watch?v=existing", ApiTestData.NormalUser.id)
       .returns(IO.pure(AlreadyScheduled(testScheduledDownload)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = POST, uri = uri"/schedule", headers = authHeaders)
-            .withEntity(json"""{"url": "https://www.youtube.com/watch?v=existing"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = POST, uri = uri"/schedule", headers = authHeaders)
+          .withEntity(json"""{"url": "https://www.youtube.com/watch?v=existing"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "POST /schedule/retry-failed" should "retry failed downloads" in runIO {
@@ -105,15 +103,14 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects(Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(Seq(failedDownload)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = POST, uri = uri"/schedule/retry-failed", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = POST, uri = uri"/schedule/retry-failed", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "GET /schedule/search" should "return paginated scheduled downloads" in runIO {
@@ -137,15 +134,14 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       )
       .returns(IO.pure(Seq(testScheduledDownload)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/schedule/search", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/schedule/search", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "support filtering by status" in runIO {
@@ -157,14 +153,13 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects(*, *, *, *, *, *, *, *, Some(NonEmptyList.one(SchedulingStatus.Active)), *, *)
       .returns(IO.pure(Seq.empty))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/schedule/search?status=Active", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/schedule/search?status=Active", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "GET /schedule/id/:videoId" should "return a scheduled download by id" in runIO {
@@ -176,15 +171,14 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects("youtube-7488acd8", Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(testScheduledDownload))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/schedule/id/youtube-7488acd8", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/schedule/id/youtube-7488acd8", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return not found when scheduled download does not exist" in runIO {
@@ -196,14 +190,13 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects("nonexistent", Some(ApiTestData.NormalUser.id))
       .returns(IO.raiseError(ResourceNotFoundException("Scheduled download not found: nonexistent")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/schedule/id/nonexistent", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/schedule/id/nonexistent", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   "DELETE /schedule/id/:videoId" should "delete a scheduled download" in runIO {
@@ -215,15 +208,14 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects("youtube-7488acd8", Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(testScheduledDownload))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = DELETE, uri = uri"/schedule/id/youtube-7488acd8", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = DELETE, uri = uri"/schedule/id/youtube-7488acd8", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "PUT /schedule/id/:videoId" should "update scheduling status" in runIO {
@@ -237,18 +229,17 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects("youtube-7488acd8", SchedulingStatus.Paused, Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(pausedDownload))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = PUT, uri = uri"/schedule/id/youtube-7488acd8", headers = authHeaders)
-            .withEntity(json"""{"status": "Paused"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = PUT, uri = uri"/schedule/id/youtube-7488acd8", headers = authHeaders)
+          .withEntity(json"""{"status": "Paused"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "PUT /schedule/worker-status" should "update worker status" in runIO {
@@ -262,19 +253,18 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
 
     val expectedJsonResponse = json"""{"workerStatus": "Paused"}"""
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = PUT, uri = uri"/schedule/worker-status", headers = authHeaders)
-            .withEntity(json"""{"workerStatus": "Paused"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = PUT, uri = uri"/schedule/worker-status", headers = authHeaders)
+          .withEntity(json"""{"workerStatus": "Paused"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return forbidden for non-admin users" in runIO {
@@ -282,17 +272,16 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects(testSecret)
       .returns(IO.pure((normalUserToken, ApiTestData.NormalUser)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = PUT, uri = uri"/schedule/worker-status", headers = authHeaders)
-            .withEntity(json"""{"workerStatus": "Paused"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Forbidden)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = PUT, uri = uri"/schedule/worker-status", headers = authHeaders)
+          .withEntity(json"""{"workerStatus": "Paused"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Forbidden)
         }
+      }
   }
 
   "Admin user" should "be able to access all scheduled downloads" in runIO {
@@ -316,14 +305,13 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       )
       .returns(IO.pure(Seq(testScheduledDownload)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/schedule/search", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/schedule/search", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "be able to retry all failed downloads" in runIO {
@@ -335,13 +323,12 @@ class SchedulingRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO
       .expects(None)
       .returns(IO.pure(Seq.empty))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = POST, uri = uri"/schedule/retry-failed", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = POST, uri = uri"/schedule/retry-failed", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 }

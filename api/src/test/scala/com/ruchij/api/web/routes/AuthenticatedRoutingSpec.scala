@@ -38,7 +38,6 @@ class AuthenticatedRoutingSpec extends AnyFlatSpec with Matchers with MockedRout
           .expects(testSecret)
           .returns(IO.pure((normalUserToken, ApiTestData.NormalUser)))
     } *>
-      ignoreHttpMetrics() *>
       createRoutes().run {
         if (authenticated) request.addCookie(RequestCookie(Authenticator.CookieName, testSecret.value)) else request
       }

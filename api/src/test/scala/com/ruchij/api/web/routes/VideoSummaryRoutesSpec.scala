@@ -120,25 +120,24 @@ class VideoSummaryRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutes
         ]
       }"""
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/videos/summary",
-            headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/videos/summary",
+          headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
         )
-        .flatMap { response =>
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
+        } *> response.as[Json].flatMap { body =>
           IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          } *> response.as[Json].flatMap { body =>
-            IO.delay {
-              body.hcursor.downField("sites").as[Set[String]] mustBe Right(Set("spankbang", "pornone"))
-              body.mapObject(_.remove("sites")) mustBe expectedJson.mapObject(_.remove("sites"))
-            }
+            body.hcursor.downField("sites").as[Set[String]] mustBe Right(Set("spankbang", "pornone"))
+            body.mapObject(_.remove("sites")) mustBe expectedJson.mapObject(_.remove("sites"))
           }
         }
+      }
   }
 }

@@ -46,14 +46,6 @@ class MessagingTopicSpec extends AnyFlatSpec with Matchers {
     MessagingTopic.DownloadProgressTopic.avroCodec must not be null
   }
 
-  "HttpMetricTopic" should "have correct name" in {
-    MessagingTopic.HttpMetricTopic.name mustBe "http-metrics"
-  }
-
-  it should "have a valid codec" in {
-    MessagingTopic.HttpMetricTopic.avroCodec must not be null
-  }
-
   "WorkerStatusUpdateTopic" should "have correct name" in {
     MessagingTopic.WorkerStatusUpdateTopic.name mustBe "worker-status-updates"
   }

@@ -45,19 +45,18 @@ class AuthenticationRoutesSpec extends AnyFlatSpec with Matchers with MockedRout
       .expects(email, password)
       .returns(IO.pure(testToken))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          POST(json"""{"email": "john.smith@ruchij.com", "password": "secure-password"}""", uri"/authentication/login")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Created)
-            response.cookies.find(_.name == "authentication") mustBe defined
-          }
+    createRoutes()
+      .run(
+        POST(json"""{"email": "john.smith@ruchij.com", "password": "secure-password"}""", uri"/authentication/login")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Created)
+          response.cookies.find(_.name == "authentication") mustBe defined
         }
+      }
   }
 
   it should "return an error response when credentials are invalid" in runIO {
@@ -68,17 +67,14 @@ class AuthenticationRoutesSpec extends AnyFlatSpec with Matchers with MockedRout
       .expects(email, password)
       .returns(IO.raiseError(AuthenticationException("Invalid credentials")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          POST(json"""{"email": "john.smith@ruchij.com", "password": "wrong-password"}""", uri"/authentication/login")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(POST(json"""{"email": "john.smith@ruchij.com", "password": "wrong-password"}""", uri"/authentication/login"))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 
   "DELETE /authentication/logout" should "return a successful response when logging out with a valid token" in runIO {
@@ -86,32 +82,30 @@ class AuthenticationRoutesSpec extends AnyFlatSpec with Matchers with MockedRout
       .expects(testSecret)
       .returns(IO.pure(ApiTestData.AdminUser))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = DELETE,
-            uri = uri"/authentication/logout",
-            headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = DELETE,
+          uri = uri"/authentication/logout",
+          headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return NoContent when logging out without authentication" in runIO {
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(DELETE(uri"/authentication/logout"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NoContent)
-          }
+    createRoutes()
+      .run(DELETE(uri"/authentication/logout"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NoContent)
         }
+      }
   }
 
   "GET /authentication/user" should "return the authenticated user details" in runIO {
@@ -130,33 +124,31 @@ class AuthenticationRoutesSpec extends AnyFlatSpec with Matchers with MockedRout
       .expects(testSecret)
       .returns(IO.pure((testToken, ApiTestData.AdminUser)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/authentication/user",
-            headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/authentication/user",
+          headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-            response must haveJson(expectedJsonResponse)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
+          response must haveJson(expectedJsonResponse)
         }
+      }
   }
 
   it should "return Unauthorized when no authentication token is provided" in runIO {
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(GET(uri"/authentication/user"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(GET(uri"/authentication/user"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 
   it should "authenticate using cookie when bearer token is not provided" in runIO {
@@ -164,21 +156,20 @@ class AuthenticationRoutesSpec extends AnyFlatSpec with Matchers with MockedRout
       .expects(testSecret)
       .returns(IO.pure((testToken, ApiTestData.NormalUser)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/authentication/user",
-            headers = org.http4s.Headers(Cookie(org.http4s.RequestCookie("authentication", testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/authentication/user",
+          headers = org.http4s.Headers(Cookie(org.http4s.RequestCookie("authentication", testSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return Unauthorized when authentication token is invalid" in runIO {
@@ -188,20 +179,19 @@ class AuthenticationRoutesSpec extends AnyFlatSpec with Matchers with MockedRout
       .expects(invalidSecret)
       .returns(IO.raiseError(AuthenticationException("Invalid authentication token")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/authentication/user",
-            headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, invalidSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/authentication/user",
+          headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, invalidSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 
   it should "return Unauthorized and clear the cookie when the session was revoked by a password reset" in runIO {
@@ -209,23 +199,22 @@ class AuthenticationRoutesSpec extends AnyFlatSpec with Matchers with MockedRout
       .expects(testSecret)
       .returns(IO.raiseError(AuthenticationException.RevokedAuthenticationToken))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/authentication/user",
-            headers = org.http4s.Headers(Cookie(org.http4s.RequestCookie("authentication", testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/authentication/user",
+          headers = org.http4s.Headers(Cookie(org.http4s.RequestCookie("authentication", testSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-            response must haveJson {
-              json"""{ "errorMessages": [ "Authentication token has been revoked" ] }"""
-            }
-            response.cookies.find(_.name == "authentication").map(_.content) mustBe Some("")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
+          response must haveJson {
+            json"""{ "errorMessages": [ "Authentication token has been revoked" ] }"""
           }
+          response.cookies.find(_.name == "authentication").map(_.content) mustBe Some("")
         }
+      }
   }
 }

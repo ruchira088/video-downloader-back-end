@@ -66,19 +66,18 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
         "albumArt": null
       }"""
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = POST, uri = uri"/playlists", headers = authHeaders)
-            .withEntity(json"""{"title": "My Playlist", "description": "Test description"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Created)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = POST, uri = uri"/playlists", headers = authHeaders)
+          .withEntity(json"""{"title": "My Playlist", "description": "Test description"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Created)
         }
+      }
   }
 
   it should "create a playlist without description" in runIO {
@@ -90,28 +89,26 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("My Playlist", None, ApiTestData.NormalUser.id)
       .returns(IO.pure(testPlaylist.copy(description = None)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = POST, uri = uri"/playlists", headers = authHeaders)
-            .withEntity(json"""{"title": "My Playlist"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Created)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = POST, uri = uri"/playlists", headers = authHeaders)
+          .withEntity(json"""{"title": "My Playlist"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Created)
         }
+      }
   }
 
   it should "return unauthorized when not authenticated" in runIO {
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(POST(json"""{"title": "My Playlist"}""", uri"/playlists"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(POST(json"""{"title": "My Playlist"}""", uri"/playlists"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 
   "GET /playlist" should "return paginated playlists" in runIO {
@@ -123,15 +120,14 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(None, 25, 0, Order.Descending, PlaylistSortBy.CreatedAt, Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(Seq(testPlaylist)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/playlists", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/playlists", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "support search term query parameter" in runIO {
@@ -143,14 +139,13 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(Some("test"), 25, 0, Order.Descending, PlaylistSortBy.CreatedAt, Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(Seq(testPlaylist)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/playlists?search-term=test", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/playlists?search-term=test", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "support pagination parameters" in runIO {
@@ -162,20 +157,19 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(None, 5, 2, Order.Ascending, PlaylistSortBy.Title, Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(Seq.empty))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/playlists?page-size=5&page-number=2&order=asc&sort-by=Title",
-            headers = authHeaders
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/playlists?page-size=5&page-number=2&order=asc&sort-by=Title",
+          headers = authHeaders
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "GET /playlist/id/:playlistId" should "return a playlist by id" in runIO {
@@ -198,16 +192,15 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
         "albumArt": null
       }"""
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/playlists/id/playlist-123", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/playlists/id/playlist-123", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return not found when playlist does not exist" in runIO {
@@ -219,14 +212,13 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("nonexistent-playlist", Some(ApiTestData.NormalUser.id))
       .returns(IO.raiseError(ResourceNotFoundException("Playlist not found: nonexistent-playlist")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/playlists/id/nonexistent-playlist", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/playlists/id/nonexistent-playlist", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   "PUT /playlist/id/:playlistId" should "update a playlist successfully" in runIO {
@@ -246,17 +238,16 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       )
       .returns(IO.pure(updatedPlaylist))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = PUT, uri = uri"/playlists/id/playlist-123", headers = authHeaders)
-            .withEntity(json"""{"title": "Updated Title", "description": "Updated description"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = PUT, uri = uri"/playlists/id/playlist-123", headers = authHeaders)
+          .withEntity(json"""{"title": "Updated Title", "description": "Updated description"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "update playlist with video list" in runIO {
@@ -270,17 +261,16 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("playlist-123", None, None, Some(Seq("video-1", "video-2")), Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(playlistWithVideos))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = PUT, uri = uri"/playlists/id/playlist-123", headers = authHeaders)
-            .withEntity(json"""{"videoIds": ["video-1", "video-2"]}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = PUT, uri = uri"/playlists/id/playlist-123", headers = authHeaders)
+          .withEntity(json"""{"videoIds": ["video-1", "video-2"]}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "DELETE /playlist/id/:playlistId" should "delete a playlist successfully" in runIO {
@@ -292,14 +282,13 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("playlist-123", Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(testPlaylist))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = DELETE, uri = uri"/playlists/id/playlist-123", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = DELETE, uri = uri"/playlists/id/playlist-123", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "PUT /playlist/id/:playlistId/album-art" should "add the uploaded image as album art" in runIO {
@@ -324,12 +313,11 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
         )
       }
 
-      response <- ignoreHttpMetrics() *>
-        createRoutes().run {
-          Request[IO](method = PUT, uri = uri"/playlists/id/playlist-123/album-art", headers = authHeaders)
-            .withEntity(multipart)
-            .putHeaders(multipart.headers)
-        }
+      response <- createRoutes().run {
+        Request[IO](method = PUT, uri = uri"/playlists/id/playlist-123/album-art", headers = authHeaders)
+          .withEntity(multipart)
+          .putHeaders(multipart.headers)
+      }
 
       bytes <- uploadedBytes.get
 
@@ -349,14 +337,13 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("playlist-123", Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(testPlaylist))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = DELETE, uri = uri"/playlists/id/playlist-123/album-art", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = DELETE, uri = uri"/playlists/id/playlist-123/album-art", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "Admin user" should "be able to access all playlists" in runIO {
@@ -368,13 +355,12 @@ class PlaylistRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(None, 25, 0, Order.Descending, PlaylistSortBy.CreatedAt, None)
       .returns(IO.pure(Seq(testPlaylist)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/playlists", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/playlists", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 }

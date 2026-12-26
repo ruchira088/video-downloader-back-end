@@ -5,7 +5,7 @@ import cats.effect.kernel.Resource
 import com.ruchij.core.commands.ScanVideosCommand
 import com.ruchij.core.config.KafkaConfiguration
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload
-import com.ruchij.core.messaging.models.{HttpMetric, VideoWatchMetric}
+import com.ruchij.core.messaging.models.VideoWatchMetric
 import com.ruchij.core.services.scheduling.models.{DownloadProgress, WorkerStatusUpdate}
 import fs2.kafka.vulcan.{AvroSettings, SchemaRegistryClientSettings, avroDeserializer, avroSerializer}
 import fs2.kafka.{ValueDeserializer, ValueSerializer}
@@ -66,14 +66,6 @@ object MessagingTopic {
     override val avroCodec: AvroCodec[DownloadProgress] = AvroCodec.derive[DownloadProgress]
 
     override val jsonCodec: JsonCodec[DownloadProgress] = deriveJsonCodec[DownloadProgress]
-  }
-
-  given HttpMetricTopic: MessagingTopic[HttpMetric] {
-    override val name: String = "http-metrics"
-
-    override val avroCodec: AvroCodec[HttpMetric] = AvroCodec.derive[HttpMetric]
-
-    override val jsonCodec: JsonCodec[HttpMetric] = deriveJsonCodec[HttpMetric]
   }
 
   given WorkerStatusUpdateTopic: MessagingTopic[WorkerStatusUpdate] {

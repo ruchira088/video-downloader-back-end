@@ -59,15 +59,14 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("thumbnail-123")
       .returns(IO.pure(createAsset[AssetType.Thumbnail.type](testThumbnail)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/thumbnail/id/thumbnail-123", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-            response.contentType.map(_.mediaType) mustBe Some(MediaType.image.jpeg)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/thumbnail/id/thumbnail-123", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
+          response.contentType.map(_.mediaType) mustBe Some(MediaType.image.jpeg)
         }
+      }
   }
 
   it should "return not found when thumbnail does not exist" in runIO {
@@ -79,14 +78,13 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("nonexistent-thumbnail")
       .returns(IO.raiseError(ResourceNotFoundException("Thumbnail not found")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/thumbnail/id/nonexistent-thumbnail", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/thumbnail/id/nonexistent-thumbnail", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   "GET /asset/snapshot/id/:id" should "return a snapshot image for authenticated user" in runIO {
@@ -98,26 +96,24 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("snapshot-123", ApiTestData.NormalUser)
       .returns(IO.pure(createAsset[AssetType.Snapshot.type](testSnapshot)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/snapshot/id/snapshot-123", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-            response.contentType.map(_.mediaType) mustBe Some(MediaType.image.png)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/snapshot/id/snapshot-123", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
+          response.contentType.map(_.mediaType) mustBe Some(MediaType.image.png)
         }
+      }
   }
 
   it should "return unauthorized when not authenticated" in runIO {
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/snapshot/id/snapshot-123"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/snapshot/id/snapshot-123"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 
   "GET /asset/video/id/:id" should "return a video file for authenticated user" in runIO {
@@ -129,15 +125,14 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("video-123", ApiTestData.NormalUser, None, Some(5000000L))
       .returns(IO.pure(createAsset[AssetType.Video.type](testVideoFile)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/video/id/video-123", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-            response.contentType.map(_.mediaType) mustBe Some(MediaType.video.mp4)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/video/id/video-123", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
+          response.contentType.map(_.mediaType) mustBe Some(MediaType.video.mp4)
         }
+      }
   }
 
   it should "support range requests for video streaming" in runIO {
@@ -155,21 +150,20 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("video-123", ApiTestData.NormalUser, Some(ByteRange(0, Some(999999L))), Some(5000000L))
       .returns(IO.pure(rangeAsset))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/assets/video/id/video-123",
-            headers = authHeaders.put(Range(RangeUnit.Bytes, Range.SubRange(0L, 999999L)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/assets/video/id/video-123",
+          headers = authHeaders.put(Range(RangeUnit.Bytes, Range.SubRange(0L, 999999L)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.PartialContent)
-            response.contentType.map(_.mediaType) mustBe Some(MediaType.video.mp4)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.PartialContent)
+          response.contentType.map(_.mediaType) mustBe Some(MediaType.video.mp4)
         }
+      }
   }
 
   private def videoRangeRequest(
@@ -185,11 +179,10 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("video-123", ApiTestData.NormalUser, expectedFileByteRange, Some(5000000L))
       .returns(result)
 
-    ignoreHttpMetrics() *>
-      createRoutes().run(
-        Request[IO](method = GET, uri = uri"/assets/video/id/video-123", headers = authHeaders)
-          .putHeaders("Range" -> rangeHeader)
-      )
+    createRoutes().run(
+      Request[IO](method = GET, uri = uri"/assets/video/id/video-123", headers = authHeaders)
+        .putHeaders("Range" -> rangeHeader)
+    )
   }
 
   private def videoAsset(start: Long, end: Long): IO[Asset[IO, AssetType.Video.type]] =
@@ -241,14 +234,13 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
   }
 
   it should "return unauthorized when not authenticated" in runIO {
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/video/id/video-123"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/video/id/video-123"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 
   it should "return not found when video does not exist" in runIO {
@@ -260,14 +252,13 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("nonexistent-video", ApiTestData.NormalUser, None, Some(5000000L))
       .returns(IO.raiseError(ResourceNotFoundException("Video file not found")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/video/id/nonexistent-video", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/video/id/nonexistent-video", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   "GET /asset/album-art/id/:id" should "return album art for authenticated user" in runIO {
@@ -279,15 +270,14 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("album-art-123", ApiTestData.NormalUser)
       .returns(IO.pure(createAsset[AssetType.AlbumArt.type](testAlbumArt)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/album-art/id/album-art-123", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-            response.contentType.map(_.mediaType) mustBe Some(MediaType.image.jpeg)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/album-art/id/album-art-123", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
+          response.contentType.map(_.mediaType) mustBe Some(MediaType.image.jpeg)
         }
+      }
   }
 
   it should "return not found when album art does not exist" in runIO {
@@ -299,24 +289,22 @@ class AssetRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("nonexistent-art", ApiTestData.NormalUser)
       .returns(IO.raiseError(ResourceNotFoundException("Album art not found")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/album-art/id/nonexistent-art", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/album-art/id/nonexistent-art", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   it should "return unauthorized when not authenticated" in runIO {
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/assets/album-art/id/album-art-123"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/assets/album-art/id/album-art-123"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 }

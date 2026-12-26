@@ -61,7 +61,7 @@ import com.ruchij.core.kv.codecs.KVEncoder.given
 import com.ruchij.core.kv.{KeySpacedKeyValueStore, KeyValueStore, RedisKeyValueStore}
 import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.PubSub
-import com.ruchij.core.messaging.models.{HttpMetric, VideoWatchMetric}
+import com.ruchij.core.messaging.models.VideoWatchMetric
 import com.ruchij.core.monitoring.Sentry
 import com.ruchij.core.monitoring.metrics.*
 import com.ruchij.core.services.cli.CliCommandRunnerImpl
@@ -142,7 +142,6 @@ object ApiApp extends IOApp {
       scheduledVideoDownloadPubSub <- pubSubProvider.pubSub[ScheduledVideoDownload]
       scheduledVideoDeletionPubSub <- pubSubProvider.pubSub[ScheduledVideoDeletion]
       healthCheckPubSub <- pubSubProvider.pubSub[HealthCheckMessage]
-      httpMetricsPublisher <- pubSubProvider.pubSub[HttpMetric]
       videoWatchMetricsPublisher <- pubSubProvider.pubSub[VideoWatchMetric]
       workerStatusUpdatePublisher <- pubSubProvider.pubSub[WorkerStatusUpdate]
       scanVideoCommandPublisher <- pubSubProvider.pubSub[ScanVideosCommand]
@@ -164,7 +163,6 @@ object ApiApp extends IOApp {
         healthCheckPubSub,
         workerStatusUpdatePublisher,
         scanVideoCommandPublisher,
-        httpMetricsPublisher,
         videoWatchMetricsPublisher
       )
 
@@ -436,7 +434,6 @@ object ApiApp extends IOApp {
       backgroundService.downloadProgress,
       backgroundService.updates,
       backgroundService.deletions,
-      messageBrokers.httpMetricsPublisher,
       apiDuplicateDetectionService,
       apiServiceConfiguration.httpConfiguration.allowedOriginHosts,
       metrics

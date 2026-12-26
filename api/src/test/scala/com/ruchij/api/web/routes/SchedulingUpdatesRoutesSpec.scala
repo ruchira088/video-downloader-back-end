@@ -144,7 +144,6 @@ class SchedulingUpdatesRoutesSpec extends AnyFlatSpec with Matchers with MockedR
           .once()
           .returns(IO.pure(false))
       } *>
-      ignoreHttpMetrics() *>
       receivedEvents(expected = 4).flatMap { events =>
         IO.delay {
           events.flatMap(_._2).toSet mustBe Set(OwnedVideoId, DeletedVideoId)
@@ -159,7 +158,6 @@ class SchedulingUpdatesRoutesSpec extends AnyFlatSpec with Matchers with MockedR
       IO.delay {
         (apiSchedulingService.hasPermission).expects(*, *).never()
       } *>
-      ignoreHttpMetrics() *>
       receivedEvents(expected = 7).flatMap { events =>
         IO.delay {
           events.flatMap(_._2).toSet mustBe Set(OwnedVideoId, OtherVideoId, DeletedVideoId)
@@ -176,7 +174,6 @@ class SchedulingUpdatesRoutesSpec extends AnyFlatSpec with Matchers with MockedR
     TestControl.executeEmbed {
       authenticateAs(ApiTestData.AdminUser) *>
         IO.delay((apiSchedulingService.hasPermission).expects(*, *).never()) *>
-        ignoreHttpMetrics() *>
         createRoutes()
           .run(
             Request[IO](
@@ -216,7 +213,6 @@ class SchedulingUpdatesRoutesSpec extends AnyFlatSpec with Matchers with MockedR
             .expects(OtherVideoId, ApiTestData.NormalUser.id)
             .returns(IO.pure(false))
         } *>
-        ignoreHttpMetrics() *>
         receivedEventsWithStatus(expected = 4).flatMap { events =>
           IO.delay {
             events.collect { case (_, videoId, Some("Deleted")) => videoId } mustBe List(Some(DeletedVideoId))

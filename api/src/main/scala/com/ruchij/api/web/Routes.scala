@@ -16,8 +16,6 @@ import com.ruchij.api.web.middleware.Authenticator.AuthenticatedRequestContextMi
 import com.ruchij.api.web.middleware.*
 import com.ruchij.api.web.routes.*
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload
-import com.ruchij.core.messaging.Publisher
-import com.ruchij.core.messaging.models.HttpMetric
 import com.ruchij.core.monitoring.metrics.Metrics
 import com.ruchij.core.services.scheduling.models.DownloadProgress
 import com.ruchij.core.services.video.{VideoAnalysisService, VideoWatchHistoryService}
@@ -44,7 +42,6 @@ object Routes {
     downloadProgressStream: Stream[F, DownloadProgress],
     scheduledVideoDownloadUpdatesStream: Stream[F, ScheduledVideoDownload],
     scheduledVideoDeletionsStream: Stream[F, ScheduledVideoDeletion],
-    metricPublisher: Publisher[F, HttpMetric],
     duplicateDetectionService: ApiDuplicateDetectionService[F],
     allowedOrigins: Set[String],
     metrics: Metrics[F]
@@ -76,15 +73,13 @@ object Routes {
         )
 
     HttpServerMetrics(metrics) {
-      MetricsMiddleware(metricPublisher) {
-        GZip {
-          Cors[F](allowedOrigins) {
-            RequestContextMiddleware {
-              SentryMiddleware.captureResponseErrors {
-                ExceptionHandler {
-                  SentryMiddleware {
-                    NotFoundHandler { contextRoutes }
-                  }
+      GZip {
+        Cors[F](allowedOrigins) {
+          RequestContextMiddleware {
+            SentryMiddleware.captureResponseErrors {
+              ExceptionHandler {
+                SentryMiddleware {
+                  NotFoundHandler { contextRoutes }
                 }
               }
             }

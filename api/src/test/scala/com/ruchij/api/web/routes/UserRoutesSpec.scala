@@ -49,21 +49,20 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("New", "User", email, password)
       .returns(IO.pure(newUser))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          POST(
-            json"""{"firstName": "New", "lastName": "User", "email": "new.user@example.com", "password": "secure-password"}""",
-            uri"/users"
-          )
+    createRoutes()
+      .run(
+        POST(
+          json"""{"firstName": "New", "lastName": "User", "email": "new.user@example.com", "password": "secure-password"}""",
+          uri"/users"
         )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Created)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Created)
         }
+      }
   }
 
   it should "return a conflict error when email already exists" in runIO {
@@ -74,20 +73,19 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("John", "Doe", email, password)
       .returns(IO.raiseError(ResourceConflictException(s"User already exists with email: ${email.value}")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          POST(
-            json"""{"firstName": "John", "lastName": "Doe", "email": "existing@example.com", "password": "password"}""",
-            uri"/users"
-          )
+    createRoutes()
+      .run(
+        POST(
+          json"""{"firstName": "John", "lastName": "Doe", "email": "existing@example.com", "password": "password"}""",
+          uri"/users"
         )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Conflict)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Conflict)
         }
+      }
   }
 
   "PUT /user/forgot-password" should "return success when email exists" in runIO {
@@ -103,16 +101,15 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(email)
       .returns(IO.pure(resetToken))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(PUT(json"""{"email": "john.smith@ruchij.com"}""", uri"/users/forgot-password"))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(PUT(json"""{"email": "john.smith@ruchij.com"}""", uri"/users/forgot-password"))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return not found when email does not exist" in runIO {
@@ -122,14 +119,13 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(email)
       .returns(IO.raiseError(ResourceNotFoundException(s"User not found with email: ${email.value}")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(PUT(json"""{"email": "nonexistent@example.com"}""", uri"/users/forgot-password"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(PUT(json"""{"email": "nonexistent@example.com"}""", uri"/users/forgot-password"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   "PUT /user/id/:userId/reset-password" should "reset password successfully" in runIO {
@@ -140,20 +136,19 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("alice.doe", "valid-reset-token", password)
       .returns(IO.pure(updatedUser))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          PUT(
-            json"""{"token": "valid-reset-token", "password": "new-secure-password"}""",
-            uri"/users/id/alice.doe/reset-password"
-          )
+    createRoutes()
+      .run(
+        PUT(
+          json"""{"token": "valid-reset-token", "password": "new-secure-password"}""",
+          uri"/users/id/alice.doe/reset-password"
         )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return not found when reset token is invalid" in runIO {
@@ -163,16 +158,15 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("alice.doe", "invalid-token", password)
       .returns(IO.raiseError(ResourceNotFoundException("Invalid reset token")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          PUT(json"""{"token": "invalid-token", "password": "new-password"}""", uri"/users/id/alice.doe/reset-password")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(
+        PUT(json"""{"token": "invalid-token", "password": "new-password"}""", uri"/users/id/alice.doe/reset-password")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   "DELETE /user/id/:userId" should "delete user successfully when admin is authenticated" in runIO {
@@ -184,32 +178,30 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("alice.doe", ApiTestData.AdminUser)
       .returns(IO.pure(ApiTestData.NormalUser))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = DELETE,
-            uri = uri"/users/id/alice.doe",
-            headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = DELETE,
+          uri = uri"/users/id/alice.doe",
+          headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return unauthorized when no authentication is provided" in runIO {
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(DELETE(uri"/users/id/alice.doe"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(DELETE(uri"/users/id/alice.doe"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 
   it should "return forbidden when non-admin user tries to delete another user" in runIO {
@@ -224,20 +216,19 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("john.smith", ApiTestData.NormalUser)
       .returns(IO.raiseError(AuthorizationException("Only administrators can delete users")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = DELETE,
-            uri = uri"/users/id/john.smith",
-            headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = DELETE,
+          uri = uri"/users/id/john.smith",
+          headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Forbidden)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Forbidden)
         }
+      }
   }
 
   it should "return not found when user to delete does not exist" in runIO {
@@ -249,19 +240,18 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("nonexistent-user", ApiTestData.AdminUser)
       .returns(IO.raiseError(ResourceNotFoundException("User not found: nonexistent-user")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = DELETE,
-            uri = uri"/users/id/nonexistent-user",
-            headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = DELETE,
+          uri = uri"/users/id/nonexistent-user",
+          headers = org.http4s.Headers(Authorization(Credentials.Token(AuthScheme.Bearer, testSecret.value)))
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 }

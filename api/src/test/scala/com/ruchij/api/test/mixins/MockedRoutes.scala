@@ -12,8 +12,6 @@ import com.ruchij.api.services.user.UserService
 import com.ruchij.api.services.video.ApiVideoService
 import com.ruchij.api.web.Routes
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload
-import com.ruchij.core.messaging.Publisher
-import com.ruchij.core.messaging.models.HttpMetric
 import com.ruchij.core.monitoring.metrics.Metrics
 import com.ruchij.core.services.scheduling.models.DownloadProgress
 import com.ruchij.core.services.video.{VideoAnalysisService, VideoWatchHistoryService}
@@ -38,7 +36,6 @@ trait MockedRoutes[F[_]] extends MockFactory with OneInstancePerTest { self: Tes
   val downloadProgressStream: Stream[F, DownloadProgress] = Stream.empty
   val scheduledVideoDownloadUpdatesStream: Stream[F, ScheduledVideoDownload] = Stream.empty
   val scheduledVideoDeletionsStream: Stream[F, ScheduledVideoDeletion] = Stream.empty
-  val metricPublisher: Publisher[F, HttpMetric] = mock[Publisher[F, HttpMetric]]
   val duplicateDetectionService: ApiDuplicateDetectionService[F] = mock[ApiDuplicateDetectionService[F]]
 
   val async: Async[F]
@@ -59,14 +56,8 @@ trait MockedRoutes[F[_]] extends MockFactory with OneInstancePerTest { self: Tes
       downloadProgressStream,
       scheduledVideoDownloadUpdatesStream,
       scheduledVideoDeletionsStream,
-      metricPublisher,
       duplicateDetectionService,
       Set.empty,
       Metrics.noOp[F](using async)
     )(using async, clock, compression)
-
-  def ignoreHttpMetrics(): F[Unit] =
-    async.delay {
-      (metricPublisher.publishOne).expects(*).anyNumberOfTimes().returns(async.unit)
-    }
 }

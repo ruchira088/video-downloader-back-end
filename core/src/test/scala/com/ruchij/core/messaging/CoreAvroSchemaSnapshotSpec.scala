@@ -9,7 +9,6 @@ class CoreAvroSchemaSnapshotSpec
       List(
         ScheduledVideoDownloadTopic,
         DownloadProgressTopic,
-        HttpMetricTopic,
         WorkerStatusUpdateTopic,
         ScanVideoCommandTopic,
         VideoWatchMetricTopic

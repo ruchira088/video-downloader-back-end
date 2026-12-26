@@ -7,11 +7,11 @@ import com.ruchij.core.daos.scheduling.models.{ScheduledVideoDownload, Schedulin
 import com.ruchij.core.daos.videometadata.models.{CustomVideoSite, VideoMetadata}
 import com.ruchij.core.daos.workers.models.VideoScan.ScanStatus
 import com.ruchij.core.daos.workers.models.{VideoScan, WorkerStatus}
-import com.ruchij.core.messaging.models.{HttpMetric, VideoWatchMetric}
+import com.ruchij.core.messaging.models.VideoWatchMetric
 import com.ruchij.core.services.scheduling.models.{DownloadProgress, WorkerStatusUpdate}
 import com.ruchij.core.types.TimeUtils
 import org.http4s.implicits.*
-import org.http4s.{MediaType, Method, Status}
+import org.http4s.MediaType
 
 import java.util.concurrent.TimeUnit
 import scala.concurrent.duration.FiniteDuration
@@ -48,16 +48,6 @@ object CoreGoldenFormatSpec {
     List(
       GoldenFormat.json(scheduledVideoDownload),
       GoldenFormat.json(DownloadProgress("video-id", timestamp, 2048)),
-      GoldenFormat.json(
-        HttpMetric(
-          Method.GET,
-          uri"https://localhost/videos?page=1",
-          FiniteDuration(150, TimeUnit.MILLISECONDS),
-          Status.Ok,
-          Some(MediaType.application.json),
-          Some(512)
-        )
-      ),
       GoldenFormat.json(WorkerStatusUpdate(WorkerStatus.Paused)),
       GoldenFormat.json(ScanVideosCommand(timestamp)),
       GoldenFormat.json(VideoWatchMetric("user-id", "video-file-id", 0, 1024, timestamp)),

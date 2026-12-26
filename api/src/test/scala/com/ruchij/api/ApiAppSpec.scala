@@ -141,6 +141,12 @@ class ApiAppSpec extends AnyFlatSpec with Matchers {
             Request[IO](method = Method.GET, uri = uri"/schedule/id/missing").putHeaders(bearer(adminSecret))
           )
           _ <- response.body.compile.drain
+          workerStatusResponse <- app.run(
+            Request[IO](method = Method.PUT, uri = uri"/schedule/worker-status")
+              .putHeaders(bearer(adminSecret))
+              .withEntity(json"""{"workerStatus": "Available"}""")
+          )
+          _ <- workerStatusResponse.body.compile.drain
           samples <- prometheusMetrics.scrape.map(_.linesIterator.toList)
         } yield {
           def count(metric: String, labels: (String, String)*): Option[Double] =
@@ -152,6 +158,7 @@ class ApiAppSpec extends AnyFlatSpec with Matchers {
               .map(_.split(' ').last.toDouble)
 
           response must haveStatus(Status.NotFound)
+          workerStatusResponse must haveStatus(Status.Ok)
 
           count(
             "http_server_requests_seconds_count",
@@ -160,14 +167,18 @@ class ApiAppSpec extends AnyFlatSpec with Matchers {
             "status" -> "404"
           ) mustBe Some(1)
           count("auth_seconds_count", "operation" -> "login", "outcome" -> "success") mustBe Some(1)
-          count("auth_seconds_count", "operation" -> "authenticate", "outcome" -> "success") mustBe Some(1)
+          count("auth_seconds_count", "operation" -> "authenticate", "outcome" -> "success") mustBe Some(2)
 
-          // One transaction to log in and one to authenticate the request
-          count("db_transaction_seconds_count", "component" -> "authentication") mustBe Some(2)
+          // One transaction to log in and one to authenticate each of the two requests after it
+          count("db_transaction_seconds_count", "component" -> "authentication") mustBe Some(3)
           count("db_transaction_seconds_count", "component" -> "scheduling") mustBe defined
 
-          count("kv_operation_seconds_count", "key_space" -> "authentication", "operation" -> "get") mustBe Some(1)
-          count("messaging_publish_seconds_count", "topic" -> "http-metrics") mustBe Some(2)
+          count("kv_operation_seconds_count", "key_space" -> "authentication", "operation" -> "get") mustBe Some(2)
+
+          // Only the worker status change publishes a message, so no other response waits for the message broker
+          samples.count(_.startsWith("messaging_publish_seconds_count{")) mustBe 1
+          count("messaging_publish_seconds_count", "topic" -> "worker-status-updates") mustBe Some(1)
+
           count("hikaricp_connections_max") mustBe defined
 
           // Prometheus sets these on everything it scrapes from a pod, replacing any label of the same name

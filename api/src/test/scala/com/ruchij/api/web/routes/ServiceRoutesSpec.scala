@@ -76,16 +76,15 @@ class ServiceRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
         }
       }
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(GET(uri"/service/info"))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(GET(uri"/service/info"))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "GET /service/health" should "return a 200 status health check response when all health checks are healthy" in runIO {
@@ -159,16 +158,15 @@ class ServiceRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
         }
       }
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(GET(uri"/service/health").putHeaders(authHeader))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveJson(expectedJsonResponse)
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(GET(uri"/service/health").putHeaders(authHeader))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveJson(expectedJsonResponse)
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return a 503 status health check response when at least one of the health checks are unhealthy" in runIO {
@@ -242,28 +240,26 @@ class ServiceRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
         }
       }
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(GET(uri"/service/health").putHeaders(authHeader))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.ServiceUnavailable)
-            response must haveJson(expectedJsonResponse)
-          }
+    createRoutes()
+      .run(GET(uri"/service/health").putHeaders(authHeader))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.ServiceUnavailable)
+          response must haveJson(expectedJsonResponse)
         }
+      }
   }
 
   it should "return 401 without running the health checks when the request is not authenticated" in runIO {
     (() => healthService.healthCheck).expects().never()
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(GET(uri"/service/health"))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Unauthorized)
-          }
+    createRoutes()
+      .run(GET(uri"/service/health"))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Unauthorized)
         }
+      }
   }
 }

@@ -1335,7 +1335,7 @@
     {
       "type": "timeseries",
       "title": "Publishing a message, p95",
-      "description": "Every API response waits for its http-metrics message to be published",
+      "description": "How long the API and batch wait for the message broker, by topic",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

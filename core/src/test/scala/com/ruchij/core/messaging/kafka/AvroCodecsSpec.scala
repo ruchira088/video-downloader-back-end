@@ -4,7 +4,7 @@ import com.ruchij.core.daos.resource.models.FileResource
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload.ErrorInfo
 import com.ruchij.core.daos.scheduling.models.SchedulingStatus
 import com.ruchij.core.daos.videometadata.models.{CustomVideoSite, VideoMetadata, VideoSite}
-import org.http4s.{MediaType, Method, Status, Uri}
+import org.http4s.{MediaType, Uri}
 import java.time.Instant
 import com.ruchij.core.types.TimeUtils
 import org.scalatest.flatspec.AnyFlatSpec
@@ -154,64 +154,6 @@ class AvroCodecsSpec extends AnyFlatSpec with Matchers {
     decoded.isLeft mustBe true
   }
 
-  "statusCodec" should "encode and decode 200 OK" in {
-    val status = Status.Ok
-
-    roundTrip(status) mustBe Right(status)
-  }
-
-  it should "encode and decode 404 NotFound" in {
-    val status = Status.NotFound
-
-    roundTrip(status) mustBe Right(status)
-  }
-
-  it should "encode and decode 500 InternalServerError" in {
-    val status = Status.InternalServerError
-
-    roundTrip(status) mustBe Right(status)
-  }
-
-  it should "fail on invalid status codes" in {
-    val codec = statusCodec
-    val intCodec = Codec[Int]
-
-    val encoded = intCodec.encode(999)
-    val decoded = encoded.flatMap(codec.decode(_, codec.schema.toOption.get))
-
-    decoded.isLeft mustBe true
-  }
-
-  "methodCodec" should "encode and decode GET" in {
-    val method = Method.GET
-
-    roundTrip(method) mustBe Right(method)
-  }
-
-  it should "encode and decode POST" in {
-    val method = Method.POST
-
-    roundTrip(method) mustBe Right(method)
-  }
-
-  it should "encode and decode DELETE" in {
-    val method = Method.DELETE
-
-    roundTrip(method) mustBe Right(method)
-  }
-
-  it should "parse non-standard method strings" in {
-    val codec = methodCodec
-    val stringCodec = Codec[String]
-
-    // HTTP methods can be custom/extended, so this should succeed
-    val encoded = stringCodec.encode("CUSTOM")
-    val decoded = encoded.flatMap(codec.decode(_, codec.schema.toOption.get))
-
-    decoded.isRight mustBe true
-    decoded.toOption.get.name mustBe "CUSTOM"
-  }
-
   "fileResourceCodec" should "encode and decode FileResource" in {
     val fileResource = FileResource(
       "resource-1",
@@ -303,16 +245,5 @@ class AvroCodecsSpec extends AnyFlatSpec with Matchers {
     val decoded = encoded.flatMap(codec.decode(_, codec.schema.toOption.get))
 
     decoded.isLeft mustBe true
-  }
-
-  "methodCodec" should "handle empty string" in {
-    val codec = methodCodec
-    val stringCodec = Codec[String]
-
-    val encoded = stringCodec.encode("")
-    val decoded = encoded.flatMap(codec.decode(_, codec.schema.toOption.get))
-
-    // Empty string might fail or produce a Method
-    decoded.isLeft || decoded.toOption.get.name == "" mustBe true
   }
 }

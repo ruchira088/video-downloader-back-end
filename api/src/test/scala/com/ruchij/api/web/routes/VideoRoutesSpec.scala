@@ -58,15 +58,14 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       )
       .returns(IO.pure(Seq(CoreTestData.YouTubeVideo)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/search", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/search", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "support search term filter" in runIO {
@@ -89,14 +88,13 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       )
       .returns(IO.pure(Seq.empty))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/search?search-term=test", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/search?search-term=test", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "support pagination parameters" in runIO {
@@ -119,20 +117,19 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       )
       .returns(IO.pure(Seq.empty))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = GET,
-            uri = uri"/videos/search?page-number=2&page-size=5&sort-by=size&order=asc",
-            headers = authHeaders
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = GET,
+          uri = uri"/videos/search?page-number=2&page-size=5&sort-by=size&order=asc",
+          headers = authHeaders
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "GET /video/id/:videoId" should "return a video by id" in runIO {
@@ -144,15 +141,14 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("youtube-7488acd8", Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(CoreTestData.YouTubeVideo))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/id/youtube-7488acd8", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/id/youtube-7488acd8", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return not found when video does not exist" in runIO {
@@ -164,14 +160,13 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("nonexistent-video", Some(ApiTestData.NormalUser.id))
       .returns(IO.raiseError(ResourceNotFoundException("Video not found: nonexistent-video")))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/id/nonexistent-video", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.NotFound)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/id/nonexistent-video", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.NotFound)
         }
+      }
   }
 
   "DELETE /video/id/:videoId" should "delete a video" in runIO {
@@ -183,14 +178,13 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("youtube-7488acd8", Some(ApiTestData.NormalUser.id), false)
       .returns(IO.pure(CoreTestData.YouTubeVideo))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = DELETE, uri = uri"/videos/id/youtube-7488acd8", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = DELETE, uri = uri"/videos/id/youtube-7488acd8", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "delete video with file when requested" in runIO {
@@ -202,20 +196,19 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("youtube-7488acd8", Some(ApiTestData.NormalUser.id), true)
       .returns(IO.pure(CoreTestData.YouTubeVideo))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](
-            method = DELETE,
-            uri = uri"/videos/id/youtube-7488acd8?delete-video-file=true",
-            headers = authHeaders
-          )
+    createRoutes()
+      .run(
+        Request[IO](
+          method = DELETE,
+          uri = uri"/videos/id/youtube-7488acd8?delete-video-file=true",
+          headers = authHeaders
         )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "PATCH /video/id/:videoId/metadata" should "update video metadata" in runIO {
@@ -229,17 +222,16 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("youtube-7488acd8", "Updated Title", Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(updatedVideo))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = PATCH, uri = uri"/videos/id/youtube-7488acd8/metadata", headers = authHeaders)
-            .withEntity(json"""{"title": "Updated Title"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = PATCH, uri = uri"/videos/id/youtube-7488acd8/metadata", headers = authHeaders)
+          .withEntity(json"""{"title": "Updated Title"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "POST /video/metadata" should "return existing metadata when already analyzed" in runIO {
@@ -251,18 +243,17 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(uri"https://www.youtube.com/watch?v=S5n9emOr7SQ")
       .returns(IO.pure(Existing(CoreTestData.YouTubeVideo.videoMetadata)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = POST, uri = uri"/videos/metadata", headers = authHeaders)
-            .withEntity(json"""{"url": "https://www.youtube.com/watch?v=S5n9emOr7SQ"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = POST, uri = uri"/videos/metadata", headers = authHeaders)
+          .withEntity(json"""{"url": "https://www.youtube.com/watch?v=S5n9emOr7SQ"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return created when new metadata is fetched" in runIO {
@@ -274,18 +265,17 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(uri"https://www.youtube.com/watch?v=new123")
       .returns(IO.pure(NewlyCreated(CoreTestData.YouTubeVideo.videoMetadata)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(
-          Request[IO](method = POST, uri = uri"/videos/metadata", headers = authHeaders)
-            .withEntity(json"""{"url": "https://www.youtube.com/watch?v=new123"}""")
-        )
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Created)
-          }
+    createRoutes()
+      .run(
+        Request[IO](method = POST, uri = uri"/videos/metadata", headers = authHeaders)
+          .withEntity(json"""{"url": "https://www.youtube.com/watch?v=new123"}""")
+      )
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Created)
         }
+      }
   }
 
   "GET /video/id/:videoId/snapshots" should "return video snapshots" in runIO {
@@ -303,15 +293,14 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects("youtube-7488acd8", Some(ApiTestData.NormalUser.id))
       .returns(IO.pure(Seq(snapshot)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/id/youtube-7488acd8/snapshots", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/id/youtube-7488acd8/snapshots", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "GET /video/scan" should "return forbidden for non-admin users" in runIO {
@@ -319,14 +308,13 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(testSecret)
       .returns(IO.pure((normalUserToken, ApiTestData.NormalUser)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/scan", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Forbidden)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/scan", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Forbidden)
         }
+      }
   }
 
   "GET /video/duplicates" should "return duplicate video groups for admin users" in runIO {
@@ -340,15 +328,14 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(0, 25)
       .returns(IO.pure(Map("group-1" -> Set(duplicateVideo))))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/duplicates", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must beJsonContentType
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/duplicates", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must beJsonContentType
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   it should "return forbidden for non-admin users" in runIO {
@@ -356,14 +343,13 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(testSecret)
       .returns(IO.pure((normalUserToken, ApiTestData.NormalUser)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/duplicates", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Forbidden)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/duplicates", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Forbidden)
         }
+      }
   }
 
   it should "support pagination parameters" in runIO {
@@ -375,14 +361,13 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(10, 5)
       .returns(IO.pure(Map.empty[String, Set[DuplicateVideo]]))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/duplicates?page-number=2&page-size=5", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Ok)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/duplicates?page-number=2&page-size=5", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Ok)
         }
+      }
   }
 
   "GET /videos/summary" should "return forbidden for non-admin users" in runIO {
@@ -390,14 +375,13 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(testSecret)
       .returns(IO.pure((normalUserToken, ApiTestData.NormalUser)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = GET, uri = uri"/videos/summary", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Forbidden)
-          }
+    createRoutes()
+      .run(Request[IO](method = GET, uri = uri"/videos/summary", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Forbidden)
         }
+      }
   }
 
   "POST /videos/queue-incomplete-downloads" should "return forbidden for non-admin users" in runIO {
@@ -405,13 +389,12 @@ class VideoRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       .expects(testSecret)
       .returns(IO.pure((normalUserToken, ApiTestData.NormalUser)))
 
-    ignoreHttpMetrics() *>
-      createRoutes()
-        .run(Request[IO](method = POST, uri = uri"/videos/queue-incomplete-downloads", headers = authHeaders))
-        .flatMap { response =>
-          IO.delay {
-            response must haveStatus(Status.Forbidden)
-          }
+    createRoutes()
+      .run(Request[IO](method = POST, uri = uri"/videos/queue-incomplete-downloads", headers = authHeaders))
+      .flatMap { response =>
+        IO.delay {
+          response must haveStatus(Status.Forbidden)
         }
+      }
   }
 }

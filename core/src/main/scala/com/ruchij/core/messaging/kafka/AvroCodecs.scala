@@ -5,7 +5,7 @@ import com.ruchij.core.daos.resource.models.FileResource
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload.ErrorInfo
 import com.ruchij.core.daos.videometadata.models.{VideoMetadata, VideoSite}
 import com.ruchij.core.types.{EnumEntry, EnumValues}
-import org.http4s.{MediaType, Method, Status, Uri}
+import org.http4s.{MediaType, Uri}
 import vulcan.generic.*
 import vulcan.{AvroError, Codec}
 
@@ -30,12 +30,6 @@ object AvroCodecs {
     Codec[String].imapError { input =>
       MediaType.parse(input).left.map(error => AvroError(error.message))
     }(Show[MediaType].show)
-
-  given statusCodec: Codec[Status] =
-    Codec[Int].imapError(input => Status.fromInt(input).left.map(error => AvroError(error.message)))(_.code)
-
-  given methodCodec: Codec[Method] =
-    Codec[String].imapError(input => Method.fromString(input).left.map(error => AvroError(error.message)))(_.name)
 
   given fileResourceCodec: Codec[FileResource] = Codec.derive[FileResource]
 

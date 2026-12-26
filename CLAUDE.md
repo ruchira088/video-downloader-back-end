@@ -83,7 +83,7 @@ at runtime by `PUBSUB_TYPE` (`Kafka` | `Redis` | `Doobie`): Kafka uses Avro + Sc
 Doobie (Postgres-as-queue) use JSON. Each message type has a `given` `MessagingTopic[A]` object instance
 declaring the topic name plus both an Avro codec (vulcan) and a JSON codec (circe). `Subscriber` abstracts backend
 wrapper types with a type member `C[_]` (Kafka's `CommittableRecord` vs identity). API and batch communicate
-exclusively through these topics (scheduled downloads, download progress, health checks, metrics).
+exclusively through these topics (scheduled downloads, download progress, health checks, watch time).
 
 **Scala 3 idioms.** Type class instances are `given`s, context parameters are `using` clauses, and syntax is
 `extension` methods. A wildcard import does not bring givens into scope, so import an object that defines them with
