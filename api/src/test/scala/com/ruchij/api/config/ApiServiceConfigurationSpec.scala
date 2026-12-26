@@ -559,4 +559,16 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
       message must include("at 'pubsub-configuration.database-configuration.url'")
     }
   }
+
+  it should "serve metrics on port 9002, unless METRICS_PORT is set" in runIO {
+    val variables = RequiredVariables + ("DATABASE_URL" -> "jdbc:postgresql://postgres:5432/video-downloader")
+
+    for {
+      default <- ApiServiceConfiguration.parse[IO](PackagedConfiguration(variables))
+      configured <- ApiServiceConfiguration.parse[IO](PackagedConfiguration(variables + ("METRICS_PORT" -> "9999")))
+    } yield {
+      default.metricsConfiguration.port.value mustBe 9002
+      configured.metricsConfiguration.port.value mustBe 9999
+    }
+  }
 }

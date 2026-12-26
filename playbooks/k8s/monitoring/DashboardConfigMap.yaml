@@ -1,0 +1,15 @@
+# Grafana's sidecar loads every ConfigMap with this label, whichever namespace it is in. The dashboard is read as a
+# file, rather than being part of this template, because its legends use the same double curly braces as Jinja.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-config-map
+  namespace: "{{ k8s_namespace }}"
+  labels:
+    grafana_dashboard: "1"
+data:
+  video-downloader-{{ sentry_env }}.json: |
+    {{ lookup('file', 'k8s/monitoring/grafana-dashboard.json')
+      | replace('__NAMESPACE__', k8s_namespace)
+      | replace('__ENVIRONMENT__', sentry_env)
+      | indent(4) }}

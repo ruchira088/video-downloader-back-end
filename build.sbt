@@ -63,6 +63,7 @@ lazy val core =
           http4sJdkHttpClient,
           http4sDsl,
           http4sCirce,
+          http4sEmberServer,
           fs2Kafka,
           fs2KafkaVulkan,
           vulkanGeneric,
@@ -75,6 +76,7 @@ lazy val core =
           redis4catsStreams,
           jsoup,
           sentry,
+          micrometerPrometheus,
           perceptualHash
         ) ++ logging ++ circe ++
           // The resource providers under core/src/test (TestContainers) back the test suites and

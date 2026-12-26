@@ -23,6 +23,8 @@ spec:
           ports:
             - name: health
               containerPort: 9001
+            - name: metrics
+              containerPort: 9003
           startupProbe:
             httpGet:
               port: health

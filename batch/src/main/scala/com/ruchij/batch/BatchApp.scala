@@ -11,6 +11,7 @@ import com.ruchij.batch.health.BatchHealth
 import com.ruchij.batch.daos.filesync.DoobieFileSyncDao
 import com.ruchij.batch.daos.scheduling.DoobieBatchSchedulingDao
 import com.ruchij.batch.daos.workers.DoobieWorkerDao
+import com.ruchij.batch.monitoring.{BatchJobMetrics, MeteredWorkExecutor}
 import com.ruchij.batch.services.detection.BatchDuplicateDetectionServiceImpl
 import com.ruchij.batch.services.enrichment.VideoEnrichmentServiceImpl
 import com.ruchij.batch.services.scheduler.{Scheduler, SchedulerImpl}
@@ -39,6 +40,7 @@ import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.PubSub
 import com.ruchij.core.messaging.models.VideoWatchMetric
 import com.ruchij.core.monitoring.Sentry
+import com.ruchij.core.monitoring.metrics.*
 import com.ruchij.core.services.cli.CliCommandRunnerImpl
 import com.ruchij.core.services.config.ConfigurationServiceImpl
 import com.ruchij.core.services.config.models.SharedConfigKey
@@ -87,7 +89,11 @@ object BatchApp extends IOApp {
             .withHttpApp(health.routes)
             .build
         }
-        .flatMap(_ => program[IO](batchServiceConfiguration, Some(health)))
+        .productR(PrometheusMetrics.create[IO]("batch"))
+        .flatTap(MetricsServer.create[IO](batchServiceConfiguration.metricsConfiguration, _))
+        .flatMap { prometheusMetrics =>
+          program[IO](batchServiceConfiguration, prometheusMetrics.metrics, Some(health))
+        }
         .use { scheduler =>
           scheduler.init
             .productR(logger.info[IO]("Scheduler has started"))
@@ -106,17 +112,22 @@ object BatchApp extends IOApp {
 
   def program[F[_]: Async: Parallel: Clock: Files](
     batchServiceConfiguration: BatchServiceConfiguration,
+    metrics: Metrics[F],
     health: Option[BatchHealth[F]] = None
   ): Resource[F, Scheduler[F]] =
     DoobieTransactor
-      .create[F](batchServiceConfiguration.databaseConfiguration)
+      .create[F](batchServiceConfiguration.databaseConfiguration, metrics)
       .map(_.trans)
-      .flatMap { transaction =>
-        given (ConnectionIO ~> F) = transaction
+      .flatMap { databaseTransaction =>
+        // Every service names itself, so that the time spent in the database can be told apart by service
+        def withTransaction[A](component: String)(service: (ConnectionIO ~> F) ?=> A): A =
+          service(using MeteredTransaction(metrics, component, databaseTransaction))
 
         for {
-          proxiedHttpClient <- Clients.create[F](batchServiceConfiguration.httpProxyConfiguration)
-          httpClient <- Clients.create[F](None)
+          proxiedHttpClient <- Clients
+            .create[F](batchServiceConfiguration.httpProxyConfiguration)
+            .map(MeteredClient(metrics, "proxied", _))
+          httpClient <- Clients.create[F](None).map(MeteredClient(metrics, "direct", _))
 
           keyValueStore <- RedisKeyValueStore.create[F](batchServiceConfiguration.redisConfiguration)
 
@@ -124,7 +135,7 @@ object BatchApp extends IOApp {
 
           workerDao = new DoobieWorkerDao(DoobieSchedulingDao)
 
-          cliCommandRunner = new CliCommandRunnerImpl[F](dispatcher)
+          cliCommandRunner = new MeteredCliCommandRunner[F](metrics, new CliCommandRunnerImpl[F](dispatcher))
 
           youtubeVideoDownloader = new YouTubeVideoDownloaderImpl[F](
             cliCommandRunner,
@@ -141,23 +152,30 @@ object BatchApp extends IOApp {
           repositoryService = new FileRepositoryService[F](fileTypeDetector)
           downloadService = new Http4sDownloadService[F](proxiedHttpClient, repositoryService)
           hashingService = new MurmurHash3Service[F]
-          videoAnalysisService = new VideoAnalysisServiceImpl[F, ConnectionIO](
-            hashingService,
-            downloadService,
-            youtubeVideoDownloader,
-            proxiedHttpClient,
-            spaSiteRenderer,
-            cliCommandRunner,
-            DoobieVideoMetadataDao,
-            DoobieFileResourceDao,
-            batchServiceConfiguration.storageConfiguration
-          )
+          videoAnalysisService = withTransaction("video-analysis") {
+            new VideoAnalysisServiceImpl[F, ConnectionIO](
+              hashingService,
+              downloadService,
+              youtubeVideoDownloader,
+              proxiedHttpClient,
+              spaSiteRenderer,
+              cliCommandRunner,
+              DoobieVideoMetadataDao,
+              DoobieFileResourceDao,
+              batchServiceConfiguration.storageConfiguration
+            )
+          }
 
-          pubSubProvider <- PubSub.provider[F](batchServiceConfiguration.pubsubConfiguration)
+          pubSubProvider <- PubSub
+            .provider[F](batchServiceConfiguration.pubsubConfiguration)
+            .map(new MeteredPubSubProvider[F](metrics, _))
           _ <- health.traverse_ { batchHealth =>
             pubSubProvider.connectivityCheck.flatMap { messagingCheck =>
               Async[F].background {
-                batchHealth.monitor(transaction(sql"SELECT 1".query[Int].unique).void, messagingCheck).compile.drain
+                batchHealth
+                  .monitor(databaseTransaction(sql"SELECT 1".query[Int].unique).void, messagingCheck)
+                  .compile
+                  .drain
               }.void
             }
           }
@@ -169,112 +187,133 @@ object BatchApp extends IOApp {
 
           perceptualHashingService = new PerceptualHashingServiceImpl[F]
 
-          batchSchedulingService = new BatchSchedulingServiceImpl[F, ConnectionIO](
-            downloadProgressPublisher,
-            workerStatusUpdatesSubscriber,
-            scheduledVideoDownloadPubSub,
-            repositoryService,
-            DoobieSchedulingDao,
-            DoobieBatchSchedulingDao,
-            workerDao,
-            DoobieVideoMetadataDao,
-            batchServiceConfiguration.storageConfiguration,
-            RetryPolicy(batchServiceConfiguration.retryConfiguration),
-            RandomGenerator[F, Double](Random.nextDouble())
-          )
+          batchSchedulingService = withTransaction("scheduling") {
+            new BatchSchedulingServiceImpl[F, ConnectionIO](
+              downloadProgressPublisher,
+              workerStatusUpdatesSubscriber,
+              scheduledVideoDownloadPubSub,
+              repositoryService,
+              DoobieSchedulingDao,
+              DoobieBatchSchedulingDao,
+              workerDao,
+              DoobieVideoMetadataDao,
+              batchServiceConfiguration.storageConfiguration,
+              RetryPolicy(batchServiceConfiguration.retryConfiguration),
+              RandomGenerator[F, Double](Random.nextDouble())
+            )
+          }
 
-          videoService = new VideoServiceImpl[F, ConnectionIO](
-            repositoryService,
-            DoobieVideoDao,
-            DoobieVideoWatchHistoryDao,
-            DoobieSnapshotDao,
-            DoobieFileResourceDao,
-            DoobieVideoTitleDao,
-            DoobieVideoPermissionDao,
-            DoobieSchedulingDao
-          )
+          videoService = withTransaction("videos") {
+            new VideoServiceImpl[F, ConnectionIO](
+              repositoryService,
+              DoobieVideoDao,
+              DoobieVideoWatchHistoryDao,
+              DoobieSnapshotDao,
+              DoobieFileResourceDao,
+              DoobieVideoTitleDao,
+              DoobieVideoPermissionDao,
+              DoobieSchedulingDao
+            )
+          }
 
-          batchVideoService = new BatchVideoServiceImpl[F, ConnectionIO](
-            videoService,
-            DoobieVideoDao,
-            DoobieVideoMetadataDao,
-            DoobieFileResourceDao
-          )
+          batchVideoService = withTransaction("videos") {
+            new BatchVideoServiceImpl[F, ConnectionIO](
+              videoService,
+              DoobieVideoDao,
+              DoobieVideoMetadataDao,
+              DoobieFileResourceDao
+            )
+          }
 
-          batchDuplicateDetectionService = new BatchDuplicateDetectionServiceImpl[F, ConnectionIO](
-            perceptualHashingService,
-            repositoryService,
-            DoobieVideoPerceptualHashDao,
-            DoobieDuplicateVideoDao,
-            DoobieSnapshotDao,
-            DoobieVideoDao,
-            DoobieVideoPermissionDao,
-            batchVideoService
-          )
+          batchDuplicateDetectionService = withTransaction("duplicate-detection") {
+            new BatchDuplicateDetectionServiceImpl[F, ConnectionIO](
+              perceptualHashingService,
+              repositoryService,
+              DoobieVideoPerceptualHashDao,
+              DoobieDuplicateVideoDao,
+              DoobieSnapshotDao,
+              DoobieVideoDao,
+              DoobieVideoPermissionDao,
+              batchVideoService
+            )
+          }
 
           videoSnapshotService = new VideoSnapshotServiceImpl[F](cliCommandRunner, repositoryService, hashingService)
 
-          videoEnrichmentService = new VideoEnrichmentServiceImpl[F, ConnectionIO](
-            videoSnapshotService,
-            DoobieSnapshotDao,
-            DoobieFileResourceDao,
-            batchServiceConfiguration.storageConfiguration
-          )
+          videoEnrichmentService = withTransaction("video-enrichment") {
+            new VideoEnrichmentServiceImpl[F, ConnectionIO](
+              videoSnapshotService,
+              DoobieSnapshotDao,
+              DoobieFileResourceDao,
+              batchServiceConfiguration.storageConfiguration
+            )
+          }
 
-          videoWatchHistoryService = new VideoWatchHistoryServiceImpl[F, ConnectionIO](DoobieVideoWatchHistoryDao)
+          videoWatchHistoryService = withTransaction("watch-history") {
+            new VideoWatchHistoryServiceImpl[F, ConnectionIO](DoobieVideoWatchHistoryDao)
+          }
 
           sharedConfigurationService = new ConfigurationServiceImpl[F, SharedConfigKey, SharedConfigKey[?]](
-            new KeySpacedKeyValueStore(SharedConfigKeySpace, keyValueStore)
+            new KeySpacedKeyValueStore(
+              SharedConfigKeySpace,
+              new MeteredKeyValueStore[F](metrics, SharedConfigKeySpace.name, keyValueStore)
+            )
           )
 
-          synchronizationService = new SynchronizationServiceImpl[F, repositoryService.BackedType, ConnectionIO](
-            repositoryService,
-            DoobieFileResourceDao,
-            DoobieVideoMetadataDao,
-            DoobieSchedulingDao,
-            DoobieFileSyncDao,
-            DoobieVideoDao,
-            DoobieSnapshotDao,
-            batchVideoService,
-            videoEnrichmentService,
-            hashingService,
-            videoAnalysisService,
-            sharedConfigurationService,
-            fileTypeDetector,
-            batchServiceConfiguration.storageConfiguration
-          )
+          synchronizationService = withTransaction("video-sync") {
+            new SynchronizationServiceImpl[F, repositoryService.BackedType, ConnectionIO](
+              repositoryService,
+              DoobieFileResourceDao,
+              DoobieVideoMetadataDao,
+              DoobieSchedulingDao,
+              DoobieFileSyncDao,
+              DoobieVideoDao,
+              DoobieSnapshotDao,
+              batchVideoService,
+              videoEnrichmentService,
+              hashingService,
+              videoAnalysisService,
+              sharedConfigurationService,
+              fileTypeDetector,
+              batchServiceConfiguration.storageConfiguration
+            )
+          }
 
-          workExecutor = new WorkExecutorImpl[F, ConnectionIO](
-            DoobieFileResourceDao,
-            workerDao,
-            DoobieVideoMetadataDao,
-            repositoryService,
-            batchSchedulingService,
-            videoAnalysisService,
-            batchVideoService,
-            downloadService,
-            youtubeVideoDownloader,
-            videoEnrichmentService,
-            batchServiceConfiguration.storageConfiguration
-          )
+          workExecutor = withTransaction("work-executor") {
+            new WorkExecutorImpl[F, ConnectionIO](
+              DoobieFileResourceDao,
+              workerDao,
+              DoobieVideoMetadataDao,
+              repositoryService,
+              batchSchedulingService,
+              videoAnalysisService,
+              batchVideoService,
+              downloadService,
+              youtubeVideoDownloader,
+              videoEnrichmentService,
+              batchServiceConfiguration.storageConfiguration
+            )
+          }
 
           instanceId <- Resource.eval(RandomGenerator[F, UUID].generate).map(_.toString)
 
-          scheduler = new SchedulerImpl(
-            batchSchedulingService,
-            synchronizationService,
-            batchVideoService,
-            videoWatchHistoryService,
-            workExecutor,
-            batchDuplicateDetectionService,
-            videoWatchMetricsSubscriber,
-            scanForVideosCommandSubscriber,
-            workerDao,
-            DoobieMessageDao,
-            pubSubProvider.messageTransaction,
-            batchServiceConfiguration.workerConfiguration,
-            instanceId
-          )
+          scheduler = withTransaction("scheduler") {
+            new SchedulerImpl[F, ConnectionIO](
+              batchSchedulingService,
+              BatchJobMetrics.synchronizationService(metrics, synchronizationService),
+              batchVideoService,
+              videoWatchHistoryService,
+              new MeteredWorkExecutor[F](metrics, workExecutor),
+              BatchJobMetrics.duplicateDetectionService(metrics, batchDuplicateDetectionService),
+              videoWatchMetricsSubscriber,
+              scanForVideosCommandSubscriber,
+              workerDao,
+              DoobieMessageDao,
+              pubSubProvider.messageTransaction,
+              batchServiceConfiguration.workerConfiguration,
+              instanceId
+            )
+          }
         } yield scheduler
       }
 }

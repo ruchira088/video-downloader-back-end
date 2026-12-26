@@ -18,6 +18,7 @@ import com.ruchij.core.exceptions.ResourceNotFoundException
 import com.ruchij.core.external.CoreResourcesProvider.HashedAdminPassword
 import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.PubSub.PubsubType
+import com.ruchij.core.monitoring.metrics.Metrics
 import com.ruchij.core.types.Clock
 import com.ruchij.development.frontend.FrontEndContainer
 import com.ruchij.migration.MigrationApp
@@ -160,8 +161,10 @@ object DevelopmentApp extends IOApp {
         )
       }
 
-      api <- ApiApp.create[F](apiConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig))
-      batch <- BatchApp.program[F](batchConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig))
+      metrics = Metrics.noOp[F]
+      api <- ApiApp.create[F](apiConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig), metrics)
+      batch <- BatchApp
+        .program[F](batchConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig), metrics)
     } yield (api, batch)
 
   private def createSslContext[F[_]: Sync]: F[SSLContext] =

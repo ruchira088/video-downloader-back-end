@@ -34,6 +34,7 @@ API for video management, metadata handling, user authentication, and batch proc
 | Configuration | PureConfig 0.17.12 |
 | AWS | AWS SDK for Java 2.61.4 (SQS, DynamoDB — fallback sync) |
 | Networking | Netty 4.1.140.Final (every module pinned to one version for the AWS SDK and Redis clients) |
+| Metrics | Micrometer 1.18.1 (Prometheus, Grafana) |
 | Testing | ScalaTest 3.2.20, ScalaMock 7.6.3, Cats Effect Testkit 3.7.1 |
 
 ## Prerequisites
@@ -201,6 +202,8 @@ Copy `key.pem` and `cert.pem` to `nginx/ssl/`
 | `KAFKA_PREFIX` | Kafka topic/group prefix | `local` |
 | `SCHEMA_REGISTRY` | Avro Schema Registry URL | - |
 | `SESSION_DURATION` | Auth session timeout | - |
+| `METRICS_HOST` | Metrics server bind address | `0.0.0.0` |
+| `METRICS_PORT` | Metrics server port (must match the K8s `metrics` port if changed) | `9002` |
 | `FALLBACK_SYNC_ENABLED` | Sync videos to the AWS fallback (requires the four settings below) | `false` |
 | `FALLBACK_SYNC_MAIN_TO_FALLBACK_QUEUE_URL` | SQS queue URL for sync messages sent to the fallback | - |
 | `FALLBACK_SYNC_FALLBACK_TO_MAIN_QUEUE_URL` | SQS queue URL for requests coming back from the fallback | - |
@@ -261,6 +264,8 @@ The embedded batch scheduler in `development/run` does not start a separate heal
 |----------|-------------|---------|
 | `BATCH_HEALTH_HOST` | Health server bind address | `0.0.0.0` |
 | `BATCH_HEALTH_PORT` | Health server port (must match K8s probes if changed) | `9001` |
+| `METRICS_HOST` | Metrics server bind address | `0.0.0.0` |
+| `METRICS_PORT` | Metrics server port (must match the K8s `metrics` port if changed) | `9003` |
 | `HOSTNAME` | Worker hostname identifier | - |
 | `MAX_CONCURRENT_DOWNLOADS` | Parallel download limit | - |
 | `START_TIME` | Scheduling window start | - |
@@ -278,6 +283,38 @@ The embedded batch scheduler in `development/run` does not start a separate heal
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `HASHED_ADMIN_PASSWORD` | BCrypt-hashed admin password | Hash of `top-secret` |
+
+## Metrics
+
+The API and batch serve Prometheus metrics at `/metrics`, on a port of their own (`9002` and `9003`) that the ingress
+does not expose, since they need no authentication. `development/run` does not serve them.
+
+| Metric | Measures | Labels |
+|--------|----------|--------|
+| `http_server_requests_seconds` | Requests, until the response is ready | `method`, `route`, `status` |
+| `http_server_response_body_seconds` | Sending response bodies, except event streams | `route`, `outcome` |
+| `http_server_response_bytes_total` | Bytes sent | `route` |
+| `http_server_requests_active`, `http_server_event_streams` | Requests in progress, open event streams | - |
+| `auth_seconds` | Logging in and out, and authenticating requests | `operation`, `outcome` |
+| `db_transaction_seconds` | Database transactions, including the wait for a connection | `component`, `outcome` |
+| `kv_operation_seconds` | Redis key-value store operations | `key_space`, `operation`, `outcome` |
+| `http_client_requests_seconds` | Outgoing requests, until the response headers | `client`, `method`, `status` |
+| `messaging_publish_seconds`, `messaging_messages_total` | Publishing, and messages by direction | `topic` |
+| `cli_command_seconds` | yt-dlp and ffmpeg | `program`, `outcome` |
+| `batch_download_seconds`, `batch_downloads_active` | Video downloads | `site`, `outcome` |
+| `batch_job_seconds` | Video synchronization and duplicate detection | `task`, `outcome` |
+
+There are also metrics for the JVM (`jvm_*`), the process (`process_*`) and the connection pool (`hikaricp_*`).
+Every metric has an `application` label, which is either `api` or `batch`. The labels
+avoid names such as `endpoint` and `job`, which Prometheus sets itself on everything it scrapes from a pod.
+
+The deploy playbooks create a `PodMonitor`, which has the cluster's Prometheus scrape both applications, and for
+staging and production a Grafana dashboard named `Video Downloader (<environment>)`. The dashboard comes from
+`playbooks/k8s/monitoring/grafana-dashboard.json` and is read-only in Grafana: to change it, edit a copy in Grafana,
+then export it into that file, keeping the `__NAMESPACE__` and `__ENVIRONMENT__` placeholders.
+
+When adding an endpoint, also add it to `openapi.yaml` and `Endpoints.scala`. Otherwise its requests are recorded as
+`unmatched`.
 
 ## HTTP Downloads
 

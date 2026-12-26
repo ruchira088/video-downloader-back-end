@@ -18,6 +18,7 @@ import com.ruchij.api.web.routes.*
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload
 import com.ruchij.core.messaging.Publisher
 import com.ruchij.core.messaging.models.HttpMetric
+import com.ruchij.core.monitoring.metrics.Metrics
 import com.ruchij.core.services.scheduling.models.DownloadProgress
 import com.ruchij.core.services.video.{VideoAnalysisService, VideoWatchHistoryService}
 import com.ruchij.core.types.Clock
@@ -45,7 +46,8 @@ object Routes {
     scheduledVideoDeletionsStream: Stream[F, ScheduledVideoDeletion],
     metricPublisher: Publisher[F, HttpMetric],
     duplicateDetectionService: ApiDuplicateDetectionService[F],
-    allowedOrigins: Set[String]
+    allowedOrigins: Set[String],
+    metrics: Metrics[F]
   ): HttpApp[F] = {
     given dsl: Http4sDsl[F] = new Http4sDsl[F] {}
 
@@ -73,14 +75,16 @@ object Routes {
           "/service" -> ServiceRoutes(healthService, authenticationService)
         )
 
-    MetricsMiddleware(metricPublisher) {
-      GZip {
-        Cors[F](allowedOrigins) {
-          RequestContextMiddleware {
-            SentryMiddleware.captureResponseErrors {
-              ExceptionHandler {
-                SentryMiddleware {
-                  NotFoundHandler { contextRoutes }
+    HttpServerMetrics(metrics) {
+      MetricsMiddleware(metricPublisher) {
+        GZip {
+          Cors[F](allowedOrigins) {
+            RequestContextMiddleware {
+              SentryMiddleware.captureResponseErrors {
+                ExceptionHandler {
+                  SentryMiddleware {
+                    NotFoundHandler { contextRoutes }
+                  }
                 }
               }
             }

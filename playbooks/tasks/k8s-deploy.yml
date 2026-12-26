@@ -175,6 +175,16 @@
         - name: Deploy application
           command: "kubectl apply -f {{ k8s_output_dir }}/batch --kubeconfig {{ kubeconfig }}"
 
+    - name: Deploy monitoring
+      block:
+        - name: Have Prometheus scrape the API and batch
+          command: "kubectl apply -f {{ k8s_output_dir }}/monitoring/PodMonitor.yaml --kubeconfig {{ kubeconfig }}"
+
+        # Dev-branch deploys are short-lived, so they don't get a dashboard of their own
+        - name: Create the Grafana dashboard
+          command: "kubectl apply -f {{ k8s_output_dir }}/monitoring/DashboardConfigMap.yaml --kubeconfig {{ kubeconfig }}"
+          when: sentry_env != 'development'
+
     - name: Wait for successful API deployment
       command: "kubectl rollout status deployment api-deployment --kubeconfig {{ kubeconfig }} -n {{ k8s_namespace }}"
 

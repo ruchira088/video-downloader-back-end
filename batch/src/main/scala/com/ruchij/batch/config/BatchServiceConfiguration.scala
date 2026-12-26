@@ -1,8 +1,10 @@
 package com.ruchij.batch.config
 
 import cats.ApplicativeThrow
+import com.comcast.ip4s.{host, port}
 import com.ruchij.core.config.{
   HttpProxyConfiguration,
+  MetricsConfiguration,
   PubsubConfiguration,
   RedisConfiguration,
   SentryConfiguration,
@@ -25,7 +27,8 @@ final case class BatchServiceConfiguration(
   sentryConfiguration: SentryConfiguration,
   httpProxyConfiguration: Option[HttpProxyConfiguration],
   retryConfiguration: RetryConfiguration = RetryConfiguration.Default,
-  healthConfiguration: HealthConfiguration = HealthConfiguration()
+  healthConfiguration: HealthConfiguration = HealthConfiguration(),
+  metricsConfiguration: MetricsConfiguration = MetricsConfiguration(host"0.0.0.0", port"9003")
 ) derives ConfigReader
 
 object BatchServiceConfiguration {

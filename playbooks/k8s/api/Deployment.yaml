@@ -62,6 +62,9 @@ spec:
           ports:
             - name: http4s-port
               containerPort: 8000
+            # Scraped by Prometheus, and not exposed by the service
+            - name: metrics
+              containerPort: 9002
           volumeMounts:
             - mountPath: /opt/data
               name: file-config-map

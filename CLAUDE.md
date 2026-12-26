@@ -104,6 +104,12 @@ for `local` (already-running services) and `containers` (TestContainers). Tests 
 scope depends on those test configurations) use these; production parses `application.conf` instead, and the packaged
 apps do not ship TestContainers.
 
+**Metrics** (`core/.../monitoring/metrics/`). `Metrics[F]` is recorded by `Metered*` decorators that `ApiApp` and
+`BatchApp` wrap around services, clients and stores, so the services themselves know nothing about it. Services that
+use the database are created inside `withTransaction("<component>") { ... }`, which times their transactions. Tag values
+must come from a small, fixed set (never IDs, URLs or anything a client chooses); new API endpoints must be added to
+`Endpoints.scala`, which `EndpointsSpec` checks against `openapi.yaml`.
+
 **Configuration.** PureConfig reads each module's `src/main/resources/application.conf`; every setting has an env-var
 override (`${?VAR}`). PostgreSQL is the only supported database, and `DATABASE_URL` has no default, so an app started
 without it fails at startup instead of running against a database that loses its data.

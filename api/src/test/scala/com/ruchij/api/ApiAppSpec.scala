@@ -14,6 +14,7 @@ import com.ruchij.core.config.*
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.{PostgresContainer, RedisContainer}
 import com.ruchij.core.messaging.PubSub.PubsubType
+import com.ruchij.core.monitoring.metrics.{Metrics, PrometheusMetrics}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.migration.MigrationApp
 import fs2.io.file.Files
@@ -32,7 +33,7 @@ import scala.concurrent.duration.*
   */
 class ApiAppSpec extends AnyFlatSpec with Matchers {
 
-  private val httpApp: Resource[IO, HttpApp[IO]] =
+  private def httpApp(metrics: Metrics[IO]): Resource[IO, HttpApp[IO]] =
     for {
       redisConfiguration <- RedisContainer.create[IO]
       databaseConfiguration <- PostgresContainer.create[IO]
@@ -58,7 +59,7 @@ class ApiAppSpec extends AnyFlatSpec with Matchers {
         FallbackSyncConfiguration.Disabled
       )
 
-      httpApp <- ApiApp.create[IO](apiServiceConfiguration)
+      httpApp <- ApiApp.create[IO](apiServiceConfiguration, metrics)
     } yield httpApp
 
   private def bearer(secret: String) = Authorization(Credentials.Token(AuthScheme.Bearer, secret))
@@ -75,7 +76,7 @@ class ApiAppSpec extends AnyFlatSpec with Matchers {
       .flatMap(json => IO.fromEither(json.hcursor.get[String]("secret")))
 
   "ApiApp.create" should "wire the application so users can register, authenticate and read worker status" in runIO {
-    httpApp.use { app =>
+    httpApp(Metrics.noOp[IO]).use { app =>
       for {
         createResponse <- app.run(
           Request[IO](method = Method.POST, uri = uri"/users").withEntity(
@@ -127,5 +128,52 @@ class ApiAppSpec extends AnyFlatSpec with Matchers {
         _ <- IO.delay(unauthenticatedResponse must haveStatus(Status.Unauthorized))
       } yield ()
     }
+  }
+
+  it should "report metrics for the requests, and for the authentication, database and Redis calls behind them" in runIO {
+    PrometheusMetrics
+      .create[IO]("api")
+      .flatMap(prometheusMetrics => httpApp(prometheusMetrics.metrics).map(prometheusMetrics -> _))
+      .use { case (prometheusMetrics, app) =>
+        for {
+          adminSecret <- login(app, "me@ruchij.com", "top-secret")
+          response <- app.run(
+            Request[IO](method = Method.GET, uri = uri"/schedule/id/missing").putHeaders(bearer(adminSecret))
+          )
+          _ <- response.body.compile.drain
+          samples <- prometheusMetrics.scrape.map(_.linesIterator.toList)
+        } yield {
+          def count(metric: String, labels: (String, String)*): Option[Double] =
+            samples
+              .find { sample =>
+                sample.startsWith(s"$metric{") &&
+                labels.forall { case (name, value) => sample.contains(s"""$name="$value"""") }
+              }
+              .map(_.split(' ').last.toDouble)
+
+          response must haveStatus(Status.NotFound)
+
+          count(
+            "http_server_requests_seconds_count",
+            "route" -> "/schedule/id/{videoId}",
+            "method" -> "GET",
+            "status" -> "404"
+          ) mustBe Some(1)
+          count("auth_seconds_count", "operation" -> "login", "outcome" -> "success") mustBe Some(1)
+          count("auth_seconds_count", "operation" -> "authenticate", "outcome" -> "success") mustBe Some(1)
+
+          // One transaction to log in and one to authenticate the request
+          count("db_transaction_seconds_count", "component" -> "authentication") mustBe Some(2)
+          count("db_transaction_seconds_count", "component" -> "scheduling") mustBe defined
+
+          count("kv_operation_seconds_count", "key_space" -> "authentication", "operation" -> "get") mustBe Some(1)
+          count("messaging_publish_seconds_count", "topic" -> "http-metrics") mustBe Some(2)
+          count("hikaricp_connections_max") mustBe defined
+
+          // Prometheus sets these on everything it scrapes from a pod, replacing any label of the same name
+          val targetLabels = "[{,](job|instance|namespace|pod|container|endpoint)=".r
+          samples.filter(sample => targetLabels.findFirstIn(sample).isDefined) mustBe empty
+        }
+      }
   }
 }

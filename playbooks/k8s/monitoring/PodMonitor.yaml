@@ -1,0 +1,16 @@
+# Has the cluster's Prometheus (kube-prometheus-stack) scrape the metrics of the API and batch pods
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: video-downloader-pod-monitor
+  namespace: "{{ k8s_namespace }}"
+spec:
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["api", "batch"]
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s

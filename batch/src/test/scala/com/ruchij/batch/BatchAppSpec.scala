@@ -10,6 +10,7 @@ import com.ruchij.core.daos.workers.models.WorkerStatus
 import com.ruchij.core.external.CoreResourcesProvider
 import com.ruchij.core.external.containers.{PostgresContainer, RedisContainer}
 import com.ruchij.core.messaging.PubSub.PubsubType
+import com.ruchij.core.monitoring.metrics.PrometheusMetrics
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.migration.MigrationApp
 import cats.effect.Resource
@@ -50,19 +51,23 @@ class BatchAppSpec extends AnyFlatSpec with Matchers {
           None
         )
 
-        scheduler <- BatchApp.program[IO](batchServiceConfiguration)
+        prometheusMetrics <- PrometheusMetrics.create[IO]("batch")
+        scheduler <- BatchApp.program[IO](batchServiceConfiguration, prometheusMetrics.metrics)
         transactor <- DoobieTransactor.create[IO](databaseConfiguration)
-      } yield (scheduler, transactor)
+      } yield (scheduler, transactor, prometheusMetrics)
 
-    resources.use { case (scheduler, transactor) =>
+    resources.use { case (scheduler, transactor, prometheusMetrics) =>
       for {
         _ <- scheduler.init
         // Let the polling loops run a few times to prove the wiring holds together
         _ <- scheduler.run.interruptAfter(3.seconds).compile.drain
         workers <- transactor.trans.apply(new DoobieWorkerDao(DoobieSchedulingDao).all)
+        metrics <- prometheusMetrics.scrape
       } yield {
         workers.map(_.id).sorted mustBe Seq("worker-00", "worker-01")
         workers.map(_.status).toSet mustBe Set(WorkerStatus.Available)
+        metrics must include regex """db_transaction_seconds_count\{application="batch",component="scheduler","""
+        metrics must include("hikaricp_connections_max")
       }
     }
   }

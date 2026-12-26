@@ -63,6 +63,7 @@ import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.PubSub
 import com.ruchij.core.messaging.models.{HttpMetric, VideoWatchMetric}
 import com.ruchij.core.monitoring.Sentry
+import com.ruchij.core.monitoring.metrics.*
 import com.ruchij.core.services.cli.CliCommandRunnerImpl
 import com.ruchij.core.services.config.models.SharedConfigKey
 import com.ruchij.core.services.config.models.SharedConfigKey.SharedConfigKeySpace
@@ -105,7 +106,10 @@ object ApiApp extends IOApp {
       configObjectSource <- IO.delay(ConfigSource.defaultApplication)
       apiServiceConfiguration <- ApiServiceConfiguration.parse[IO](configObjectSource)
 
-      _ <- create[IO](apiServiceConfiguration)
+      _ <- PrometheusMetrics
+        .create[IO]("api")
+        .flatTap(MetricsServer.create[IO](apiServiceConfiguration.metricsConfiguration, _))
+        .flatMap(prometheusMetrics => create[IO](apiServiceConfiguration, prometheusMetrics.metrics))
         .flatMap { httpApp =>
           EmberServerBuilder
             .default[IO]
@@ -119,16 +123,21 @@ object ApiApp extends IOApp {
     } yield ExitCode.Success
 
   def create[F[_]: Async: Parallel: Clock: Files: Compression](
-    apiServiceConfiguration: ApiServiceConfiguration
+    apiServiceConfiguration: ApiServiceConfiguration,
+    metrics: Metrics[F]
   ): Resource[F, HttpApp[F]] =
     for {
       _ <- Sentry.init[F](apiServiceConfiguration.sentryConfiguration)
-      hikariTransactor <- DoobieTransactor.create[F](apiServiceConfiguration.databaseConfiguration)
+      hikariTransactor <- DoobieTransactor.create[F](apiServiceConfiguration.databaseConfiguration, metrics)
 
-      proxiedHttpClient <- Clients.create[F](apiServiceConfiguration.httpProxyConfiguration)
-      httpClient <- Clients.create[F](None)
+      proxiedHttpClient <- Clients
+        .create[F](apiServiceConfiguration.httpProxyConfiguration)
+        .map(MeteredClient(metrics, "proxied", _))
+      httpClient <- Clients.create[F](None).map(MeteredClient(metrics, "direct", _))
       redisKeyValueStore <- RedisKeyValueStore.create[F](apiServiceConfiguration.redisConfiguration)
-      pubSubProvider <- PubSub.provider[F](apiServiceConfiguration.pubsubConfiguration)
+      pubSubProvider <- PubSub
+        .provider[F](apiServiceConfiguration.pubsubConfiguration)
+        .map(new MeteredPubSubProvider[F](metrics, _))
       downloadProgressPubSub <- pubSubProvider.pubSub[DownloadProgress]
       scheduledVideoDownloadPubSub <- pubSubProvider.pubSub[ScheduledVideoDownload]
       scheduledVideoDeletionPubSub <- pubSubProvider.pubSub[ScheduledVideoDeletion]
@@ -167,7 +176,8 @@ object ApiApp extends IOApp {
         messageBrokers,
         dispatcher,
         apiServiceConfiguration,
-        fallbackSyncResources
+        fallbackSyncResources,
+        metrics
       )
     } yield httpApp
 
@@ -179,25 +189,37 @@ object ApiApp extends IOApp {
     messageBrokers: ApiMessageBrokers[F],
     dispatcher: Dispatcher[F],
     apiServiceConfiguration: ApiServiceConfiguration,
-    fallbackSyncResources: Option[FallbackSyncResources[F]]
+    fallbackSyncResources: Option[FallbackSyncResources[F]],
+    metrics: Metrics[F]
   ): Resource[F, HttpApp[F]] = {
-    given transactor: (ConnectionIO ~> F) = hikariTransactor.trans
+    // Every service names itself, so that the time spent in the database can be told apart by service
+    def withTransaction[A](component: String)(service: (ConnectionIO ~> F) ?=> A): A =
+      service(using MeteredTransaction(metrics, component, hikariTransactor.trans))
+
+    def meteredKeyValueStore(keySpace: String): KeyValueStore[F] =
+      new MeteredKeyValueStore[F](metrics, keySpace, keyValueStore)
 
     val healthCheckKeyStore: KeySpacedKeyValueStore[F, HealthCheckKey, Instant] =
-      new KeySpacedKeyValueStore(HealthCheckKeySpace, keyValueStore)
+      new KeySpacedKeyValueStore(HealthCheckKeySpace, meteredKeyValueStore(HealthCheckKeySpace.name))
 
     val authenticationKeyStore
       : KeySpacedKeyValueStore[F, AuthenticationToken.AuthenticationTokenKey, AuthenticationToken] =
-      new KeySpacedKeyValueStore(AuthenticationKeySpace, keyValueStore)
+      new KeySpacedKeyValueStore(AuthenticationKeySpace, meteredKeyValueStore(AuthenticationKeySpace.name))
 
     val apiConfigurationService: ConfigurationService[F, ApiConfigKey] =
       new ConfigurationServiceImpl[F, ApiConfigKey, ApiConfigKey[?]](
-        new KeySpacedKeyValueStore[F, ApiConfigKey[?], String](ApiConfigKeySpace, keyValueStore)
+        new KeySpacedKeyValueStore[F, ApiConfigKey[?], String](
+          ApiConfigKeySpace,
+          meteredKeyValueStore(ApiConfigKeySpace.name)
+        )
       )
 
     val sharedConfigurationService: ConfigurationService[F, SharedConfigKey] =
       new ConfigurationServiceImpl[F, SharedConfigKey, SharedConfigKey[?]](
-        new KeySpacedKeyValueStore[F, SharedConfigKey[?], String](SharedConfigKeySpace, keyValueStore)
+        new KeySpacedKeyValueStore[F, SharedConfigKey[?], String](
+          SharedConfigKeySpace,
+          meteredKeyValueStore(SharedConfigKeySpace.name)
+        )
       )
 
     val fileTypeDetector = new PathFileTypeDetector[F](new Tika())
@@ -206,15 +228,20 @@ object ApiApp extends IOApp {
     val downloadService: Http4sDownloadService[F] = new Http4sDownloadService[F](proxiedHttpClient, repositoryService)
     val hashingService: MurmurHash3Service[F] = new MurmurHash3Service[F]
     val passwordHashingService = new BCryptPasswordHashingService[F]
-    val cliCommandRunner = new CliCommandRunnerImpl[F](dispatcher)
+    val cliCommandRunner = new MeteredCliCommandRunner[F](metrics, new CliCommandRunnerImpl[F](dispatcher))
 
     val authenticationService: AuthenticationService[F] =
-      new AuthenticationServiceImpl[F, ConnectionIO](
-        authenticationKeyStore,
-        passwordHashingService,
-        DoobieUserDao,
-        DoobieCredentialsDao,
-        apiServiceConfiguration.authenticationConfiguration.sessionDuration
+      new MeteredAuthenticationService[F](
+        metrics,
+        withTransaction("authentication") {
+          new AuthenticationServiceImpl[F, ConnectionIO](
+            authenticationKeyStore,
+            passwordHashingService,
+            DoobieUserDao,
+            DoobieCredentialsDao,
+            apiServiceConfiguration.authenticationConfiguration.sessionDuration
+          )
+        }
       )
 
     val youTubeVideoDownloader = new YouTubeVideoDownloaderImpl[F](
@@ -227,87 +254,101 @@ object ApiApp extends IOApp {
       new SpaSiteRendererImpl[F](httpClient, apiServiceConfiguration.spaSiteRendererConfiguration)
 
     val videoAnalysisService: VideoAnalysisServiceImpl[F, ConnectionIO] =
-      new VideoAnalysisServiceImpl[F, ConnectionIO](
-        hashingService,
-        downloadService,
-        youTubeVideoDownloader,
-        proxiedHttpClient,
-        spaSiteRenderer,
-        cliCommandRunner,
-        DoobieVideoMetadataDao,
-        DoobieFileResourceDao,
-        apiServiceConfiguration.storageConfiguration
-      )
+      withTransaction("video-analysis") {
+        new VideoAnalysisServiceImpl[F, ConnectionIO](
+          hashingService,
+          downloadService,
+          youTubeVideoDownloader,
+          proxiedHttpClient,
+          spaSiteRenderer,
+          cliCommandRunner,
+          DoobieVideoMetadataDao,
+          DoobieFileResourceDao,
+          apiServiceConfiguration.storageConfiguration
+        )
+      }
 
     val videoService =
-      new VideoServiceImpl[F, ConnectionIO](
-        repositoryService,
-        DoobieVideoDao,
-        DoobieVideoWatchHistoryDao,
-        DoobieSnapshotDao,
-        DoobieFileResourceDao,
-        DoobieVideoTitleDao,
-        DoobieVideoPermissionDao,
-        DoobieSchedulingDao
-      )
+      withTransaction("videos") {
+        new VideoServiceImpl[F, ConnectionIO](
+          repositoryService,
+          DoobieVideoDao,
+          DoobieVideoWatchHistoryDao,
+          DoobieSnapshotDao,
+          DoobieFileResourceDao,
+          DoobieVideoTitleDao,
+          DoobieVideoPermissionDao,
+          DoobieSchedulingDao
+        )
+      }
 
     val apiDuplicateDetectionService =
-      new ApiDuplicateDetectionServiceImpl[F, ConnectionIO](DoobieDuplicateVideoDao, DoobieVideoPerceptualHashDao)
+      withTransaction("duplicate-detection") {
+        new ApiDuplicateDetectionServiceImpl[F, ConnectionIO](DoobieDuplicateVideoDao, DoobieVideoPerceptualHashDao)
+      }
 
     // Sync disabled: a requester that does nothing, so the services behave exactly as they did before fallback sync
     val fallbackSyncRequester: FallbackSyncRequester[F] =
       fallbackSyncResources.fold(FallbackSyncRequester.noOp[F]) { resources =>
         new PublishingFallbackSyncRequester[F](
           resources.fallbackSyncRequestPubSub,
-          new FallbackSyncCoordination[F](keyValueStore).markReconcileNeeded
+          new FallbackSyncCoordination[F](meteredKeyValueStore("fallback-sync")).markReconcileNeeded
         )
       }
 
-    val apiVideoService = new ApiVideoServiceImpl[F, ConnectionIO](
-      videoService,
-      apiDuplicateDetectionService,
-      messageBrokers.scanVideosCommandPublisher,
-      fallbackSyncRequester,
-      sharedConfigurationService,
-      DoobieVideoDao,
-      DoobieVideoMetadataDao,
-      DoobieSnapshotDao,
-      DoobieVideoTitleDao,
-      DoobieVideoPermissionDao,
-      DoobieVideoWatchHistoryDao
-    )
+    val apiVideoService = withTransaction("videos") {
+      new ApiVideoServiceImpl[F, ConnectionIO](
+        videoService,
+        apiDuplicateDetectionService,
+        messageBrokers.scanVideosCommandPublisher,
+        fallbackSyncRequester,
+        sharedConfigurationService,
+        DoobieVideoDao,
+        DoobieVideoMetadataDao,
+        DoobieSnapshotDao,
+        DoobieVideoTitleDao,
+        DoobieVideoPermissionDao,
+        DoobieVideoWatchHistoryDao
+      )
+    }
 
     val playlistDao = new DoobiePlaylistDao(DoobieVideoDao)
 
-    val playlistService = new PlaylistServiceImpl[F, ConnectionIO](
-      playlistDao,
-      DoobieFileResourceDao,
-      repositoryService,
-      apiServiceConfiguration.storageConfiguration
-    )
+    val playlistService = withTransaction("playlists") {
+      new PlaylistServiceImpl[F, ConnectionIO](
+        playlistDao,
+        DoobieFileResourceDao,
+        repositoryService,
+        apiServiceConfiguration.storageConfiguration
+      )
+    }
 
     val assetService =
-      new AssetServiceImpl[F, ConnectionIO](
-        DoobieFileResourceDao,
-        DoobieSnapshotDao,
-        DoobieVideoDao,
-        DoobieVideoMetadataDao,
-        playlistDao,
-        repositoryService,
-        messageBrokers.videoWatchMetricsPublisher
-      )
+      withTransaction("assets") {
+        new AssetServiceImpl[F, ConnectionIO](
+          DoobieFileResourceDao,
+          DoobieSnapshotDao,
+          DoobieVideoDao,
+          DoobieVideoMetadataDao,
+          playlistDao,
+          repositoryService,
+          messageBrokers.videoWatchMetricsPublisher
+        )
+      }
 
-    val schedulingService = new ApiSchedulingServiceImpl[F, ConnectionIO](
-      videoAnalysisService,
-      messageBrokers.scheduledVideoDownloadPubSub,
-      messageBrokers.scheduledVideoDeletionPubSub,
-      messageBrokers.workerStatusUpdatesPublisher,
-      fallbackSyncRequester,
-      apiConfigurationService,
-      DoobieSchedulingDao,
-      DoobieVideoTitleDao,
-      DoobieVideoPermissionDao
-    )
+    val schedulingService = withTransaction("scheduling") {
+      new ApiSchedulingServiceImpl[F, ConnectionIO](
+        videoAnalysisService,
+        messageBrokers.scheduledVideoDownloadPubSub,
+        messageBrokers.scheduledVideoDeletionPubSub,
+        messageBrokers.workerStatusUpdatesPublisher,
+        fallbackSyncRequester,
+        apiConfigurationService,
+        DoobieSchedulingDao,
+        DoobieVideoTitleDao,
+        DoobieVideoPermissionDao
+      )
+    }
 
     // Sync disabled: nothing to revoke, as no user can have signed up to a fallback this API syncs with
     val fallbackUserRevoker: FallbackUserRevoker[F] =
@@ -318,23 +359,27 @@ object ApiApp extends IOApp {
       }
 
     val userService = new FallbackRevokingUserService[F](
-      new UserServiceImpl[F, ConnectionIO](
-        passwordHashingService,
-        DoobieUserDao,
-        DoobieCredentialsDao,
-        DoobieCredentialsResetTokenDao,
-        DoobieVideoTitleDao,
-        DoobieVideoPermissionDao,
-        playlistDao,
-        DoobieFileResourceDao,
-        repositoryService,
-        fallbackSyncRequester
-      ),
+      withTransaction("users") {
+        new UserServiceImpl[F, ConnectionIO](
+          passwordHashingService,
+          DoobieUserDao,
+          DoobieCredentialsDao,
+          DoobieCredentialsResetTokenDao,
+          DoobieVideoTitleDao,
+          DoobieVideoPermissionDao,
+          playlistDao,
+          DoobieFileResourceDao,
+          repositoryService,
+          fallbackSyncRequester
+        )
+      },
       fallbackUserRevoker
     )
 
     val videoWatchHistoryService =
-      new VideoWatchHistoryServiceImpl[F, ConnectionIO](DoobieVideoWatchHistoryDao)
+      withTransaction("watch-history") {
+        new VideoWatchHistoryServiceImpl[F, ConnectionIO](DoobieVideoWatchHistoryDao)
+      }
 
     for {
       instanceId <- Resource.eval(RandomGenerator[F, UUID].generate.map(_.toString))
@@ -350,27 +395,31 @@ object ApiApp extends IOApp {
         )
       }
 
-      healthService = new HealthServiceImpl[F](
-        repositoryService,
-        healthCheckKeyStore,
-        backgroundService.healthChecks,
-        messageBrokers.healthCheckPubSub,
-        youTubeVideoDownloader,
-        proxiedHttpClient,
-        httpClient,
-        apiServiceConfiguration.storageConfiguration,
-        apiServiceConfiguration.spaSiteRendererConfiguration
-      )
+      healthService = withTransaction("health") {
+        new HealthServiceImpl[F](
+          repositoryService,
+          healthCheckKeyStore,
+          backgroundService.healthChecks,
+          messageBrokers.healthCheckPubSub,
+          youTubeVideoDownloader,
+          proxiedHttpClient,
+          httpClient,
+          apiServiceConfiguration.storageConfiguration,
+          apiServiceConfiguration.spaSiteRendererConfiguration
+        )
+      }
 
       _ <- Resource.eval(backgroundService.run)
 
       // Part of the app's resource, so releasing it stops fallback sync before the AWS clients it uses are closed
       _ <- fallbackSyncResources.traverse_ { resources =>
         Spawn[F].background {
-          FallbackSync
-            .stream[F](resources, keyValueStore, schedulingService, instanceId)
-            .compile
-            .drain
+          withTransaction("fallback-sync") {
+            FallbackSync
+              .stream[F](resources, meteredKeyValueStore("fallback-sync"), schedulingService, instanceId)
+              .compile
+              .drain
+          }
         }
       }
 
@@ -389,7 +438,8 @@ object ApiApp extends IOApp {
       backgroundService.deletions,
       messageBrokers.httpMetricsPublisher,
       apiDuplicateDetectionService,
-      apiServiceConfiguration.httpConfiguration.allowedOriginHosts
+      apiServiceConfiguration.httpConfiguration.allowedOriginHosts,
+      metrics
     )
   }
 

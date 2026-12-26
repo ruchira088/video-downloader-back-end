@@ -82,6 +82,8 @@ object Dependencies {
 
   lazy val sentry = "io.sentry" % "sentry" % "8.69.0"
 
+  lazy val micrometerPrometheus = "io.micrometer" % "micrometer-registry-prometheus" % "1.18.1"
+
   lazy val perceptualHash = "dev.brachtendorf" % "JImageHash" % "1.0.0"
 
   private val AwsSdkVersion = "2.61.4"
