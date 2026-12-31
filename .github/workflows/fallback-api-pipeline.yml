@@ -49,7 +49,9 @@ jobs:
     name: Deploy to staging
     runs-on: ubuntu-latest
 
-    environment: Staging
+    environment:
+      name: Staging
+      url: https://staging.fallback-api.video.ruchij.com/service/info
 
     if: github.ref == 'refs/heads/main'
 
@@ -97,7 +99,9 @@ jobs:
     name: Deploy to production
     runs-on: ubuntu-latest
 
-    environment: Production
+    environment:
+      name: Production
+      url: https://fallback-api.video.ruchij.com/service/info
 
     if: github.ref == 'refs/heads/main'
 
