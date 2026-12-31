@@ -444,6 +444,20 @@ Key tables include:
 - `video_watch_history` - Watch history tracking
 - `video_permission` - Access control
 
+### Database backups
+
+The daily CronJob and pre-migration snapshots use the same `db-backup` service account. K3s projects a rotating
+token for `sts.amazonaws.com`. The AWS CLI exchanges it for temporary credentials using the role ARN stored at
+`/video-downloader/<stage>/db-backup/role-arn` in SSM. The database Secret supplies only the database login.
+
+Each role allows only `s3:PutObject` in `backups.video-downloader.ruchij.com`. Production and staging have separate
+namespace prefixes. Branch deployments share the development role and can write to other branch prefixes, with
+production and staging excluded. Restores use a separate identity.
+
+Apply the Terraform project with the home OIDC provider in place before deploying. The deployment waits for a
+successful backup before running migrations. To verify an upload, check the Job status and the latest archive
+under the namespace prefix in S3.
+
 ### Running Migrations
 
 ```bash

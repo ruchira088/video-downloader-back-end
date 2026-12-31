@@ -9,6 +9,7 @@ spec:
     spec:
       template:
         spec:
+          serviceAccountName: db-backup
           restartPolicy: OnFailure
           imagePullSecrets:
             - name: docker-registry-credentials
@@ -18,6 +19,24 @@ spec:
               envFrom:
                 - configMapRef:
                     name: db-backup-config-map
-                - secretRef:
-                    name: db-backup-secrets
+              env:
+{% for key in db_backup.secrets %}
+                - name: {{ key }}
+                  valueFrom:
+                    secretKeyRef:
+                      name: db-backup-secrets
+                      key: {{ key }}
+{% endfor %}
+              volumeMounts:
+                - name: aws-token
+                  mountPath: /var/run/secrets/aws
+                  readOnly: true
+          volumes:
+            - name: aws-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      audience: sts.amazonaws.com
+                      expirationSeconds: 3600
+                      path: token
 

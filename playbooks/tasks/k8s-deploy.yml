@@ -68,6 +68,9 @@
 
     - name: Deploy DB backup
       block:
+        - name: Create backup service account
+          command: "kubectl apply -f {{ k8s_output_dir }}/db-backup/ServiceAccount.yaml --kubeconfig {{ kubeconfig }}"
+
         - name: Create ConfigMap
           command: "kubectl apply -f {{ k8s_output_dir }}/db-backup/ConfigMap.yaml --kubeconfig {{ kubeconfig }}"
 
@@ -99,6 +102,13 @@
                   --kubeconfig {{ kubeconfig }} \
                   -n {{ k8s_namespace }} \
                   --timeout=120s
+
+        # Applying stringData does not remove keys already stored under data.
+        - name: Remove legacy AWS keys after the role-backed snapshot succeeds
+          command: >-
+            kubectl patch secret db-backup-secrets --type=merge
+            -p '{"data":{"AWS_ACCESS_KEY_ID":null,"AWS_SECRET_ACCESS_KEY":null}}'
+            --kubeconfig {{ kubeconfig }} -n {{ k8s_namespace }}
 
     - name: Deploy DB migration
       block:
