@@ -21,6 +21,7 @@ class KafkaPublisher[F[_]: Sync, A](topicName: String, kafkaProducer: KafkaProdu
 
         kafkaProducer
           .produce(ProducerRecords[List, Unit, A](producerRecords))
+          .flatten
           .productR {
             producerRecords.traverse { producerRecord =>
               logger.trace[F](s"Published: topic=${producerRecord.topic}, value=${producerRecord.value}")

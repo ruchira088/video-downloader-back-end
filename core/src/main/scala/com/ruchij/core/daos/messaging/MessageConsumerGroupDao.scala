@@ -4,10 +4,10 @@ import java.time.Instant
 
 trait MessageConsumerGroupDao[F[_]] {
 
-  /** Creates the consumer group, starting it from the latest message on the channel. Fails with a unique violation if
-    * the group already exists.
+  /** Creates the consumer group, starting after the latest message by default. Fails with a unique violation if the
+    * group already exists.
     */
-  def createGroup(channel: String, groupId: String, createdAt: Instant): F[Int]
+  def createGroup(channel: String, groupId: String, createdAt: Instant, fromEarliest: Boolean = false): F[Int]
 
   /** Locks the consumer group row until the end of the transaction, so that only one consumer of the group claims
     * messages at a time. Returns the id the group starts from, or None if the group doesn't exist.

@@ -8,8 +8,8 @@ import com.ruchij.api.daos.credentials.CredentialsDao
 import com.ruchij.api.daos.credentials.models.Credentials
 import com.ruchij.api.daos.playlist.PlaylistDao
 import com.ruchij.api.daos.playlist.models.PlaylistSortBy
-import com.ruchij.api.daos.resettoken.CredentialsResetTokenDao
-import com.ruchij.api.daos.resettoken.models.CredentialsResetToken
+import com.ruchij.core.daos.resettoken.CredentialsResetTokenDao
+import com.ruchij.core.daos.resettoken.models.CredentialsResetToken
 import com.ruchij.api.daos.user.UserDao
 import com.ruchij.api.daos.user.models.{Email, Role, User}
 import com.ruchij.api.exceptions.{AuthorizationException, ResourceConflictException}
@@ -77,21 +77,6 @@ class UserServiceImpl[F[_]: RandomGenerator.Of[UUID]: Sync: Clock, G[_]: MonadTh
 
   override def getByEmail(email: Email): F[User] = transaction(fetchUserByEmail(email))
 
-  override def forgotPassword(email: Email): F[CredentialsResetToken] =
-    for {
-      token <- RandomGenerator[F, UUID].generate.map(_.toString)
-      timestamp <- Clock[F].timestamp
-
-      credentialsResetToken <- transaction {
-        fetchUserByEmail(email)
-          .flatMap { user =>
-            val resetToken = CredentialsResetToken(user.id, timestamp, token)
-
-            credentialsResetTokenDao.insert(resetToken).as(resetToken)
-          }
-      }
-    } yield credentialsResetToken
-
   override def resetPassword(userId: String, resetToken: String, password: Password): F[User] =
     Clock[F].timestamp
       .product(passwordHashingService.hashPassword(password))
@@ -99,7 +84,7 @@ class UserServiceImpl[F[_]: RandomGenerator.Of[UUID]: Sync: Clock, G[_]: MonadTh
         transaction {
           OptionT(credentialsResetTokenDao.find(userId, resetToken))
             .filter { resetToken =>
-              resetToken.createdAt.plusMillis(UserService.ResetTokenValidity.toMillis).isAfter(timestamp)
+              resetToken.createdAt.plus(CredentialsResetToken.Validity).isAfter(timestamp)
             }
             // The token is consumed before the password changes, and only the transaction that deletes it may go on,
             // so concurrent resets with the same token cannot both succeed

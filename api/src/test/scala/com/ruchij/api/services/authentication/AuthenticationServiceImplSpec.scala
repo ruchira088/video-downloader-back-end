@@ -6,7 +6,9 @@ import cats.{Applicative, Monad, MonadThrow}
 import com.ruchij.api.daos.credentials.DoobieCredentialsDao
 import com.ruchij.api.daos.credentials.models.Credentials.HashedPassword
 import com.ruchij.api.daos.playlist.DoobiePlaylistDao
-import com.ruchij.api.daos.resettoken.DoobieCredentialsResetTokenDao
+import com.ruchij.core.daos.resettoken.DoobieCredentialsResetTokenDao
+import com.ruchij.core.daos.resettoken.models.CredentialsResetToken
+import com.ruchij.core.messaging.models.PasswordResetRequested
 import com.ruchij.api.daos.user.DoobieUserDao
 import com.ruchij.api.daos.user.models.{Email, Role, User}
 import com.ruchij.api.external.ApiResourcesProvider
@@ -46,6 +48,10 @@ import scala.language.postfixOps
 class AuthenticationServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory {
   import AuthenticationServiceImplSpec.*
 
+  trait TestUserService extends UserService[IO] {
+    def issue(email: Email): IO[CredentialsResetToken]
+  }
+
   private val RevokedTokenMessage = "Authentication token has been revoked"
   private val MissingTokenMessage = "Authentication cookie/token not found"
 
@@ -76,27 +82,27 @@ class AuthenticationServiceImplSpec extends AnyFlatSpec with Matchers with MockF
 
   private def resetPassword(
     clock: Clock[IO],
-    userService: UserService[IO],
+    userService: TestUserService,
     user: User,
     newPassword: Password,
     at: Instant
   ): IO[User] =
     for {
       _ <- clockReturns(clock, at)
-      resetToken <- userService.forgotPassword(user.email)
+      resetToken <- userService.issue(user.email)
       _ <- clockReturns(clock, at)
       updatedUser <- userService.resetPassword(user.id, resetToken.token, newPassword)
     } yield updatedUser
 
   def runTest(
-    testCase: (RandomGenerator[IO, Secret], Clock[IO], UserService[IO], AuthenticationService[IO]) => IO[Unit]
+    testCase: (RandomGenerator[IO, Secret], Clock[IO], TestUserService, AuthenticationService[IO]) => IO[Unit]
   ): Unit =
     runTestWithFixtures { (secretGenerator, clock, userService, authenticationService, _) =>
       testCase(secretGenerator, clock, userService, authenticationService)
     }
 
   def runTestWithFixtures(
-    testCase: (RandomGenerator[IO, Secret], Clock[IO], UserService[IO], AuthenticationService[IO], Fixtures) => IO[Unit]
+    testCase: (RandomGenerator[IO, Secret], Clock[IO], TestUserService, AuthenticationService[IO], Fixtures) => IO[Unit]
   ): Unit =
     runIO {
       val apiResourcesProvider: ApiResourcesProvider[IO] = new ContainerApiResourcesProvider[IO]
@@ -151,7 +157,13 @@ class AuthenticationServiceImplSpec extends AnyFlatSpec with Matchers with MockF
                   DoobieFileResourceDao,
                   new InMemoryRepositoryService[IO](new ConcurrentHashMap[String, List[Byte]]()),
                   FallbackSyncRequester.noOp[IO]
-                )
+                ) with TestUserService {
+                  override def issue(email: Email): IO[CredentialsResetToken] =
+                    IO.defer(clock.timestamp).flatMap { now =>
+                      val request = PasswordResetRequested(email.value, "test-request", now)
+                      transactor(DoobieCredentialsResetTokenDao.issue(request, "test-token", now)).map(_.get)
+                    }
+                }
 
               testCase(
                 randomGenerator,
@@ -461,7 +473,7 @@ class AuthenticationServiceImplSpec extends AnyFlatSpec with Matchers with MockF
         secret <- login(secretGenerator, clock, authenticationService, user, password, timestamp.plusSeconds(1))
 
         _ <- clockReturns(clock, timestamp.plusSeconds(2))
-        _ <- userService.forgotPassword(user.email)
+        _ <- userService.issue(user.email)
 
         _ <- clockReturns(clock, timestamp.plusSeconds(3))
         (authenticationToken, authenticatedUser) <- authenticationService.authenticate(secret)
@@ -483,7 +495,7 @@ class AuthenticationServiceImplSpec extends AnyFlatSpec with Matchers with MockF
         secret <- login(secretGenerator, clock, authenticationService, user, password, timestamp.plusSeconds(1))
 
         _ <- clockReturns(clock, timestamp.plusSeconds(2))
-        _ <- userService.forgotPassword(user.email)
+        _ <- userService.issue(user.email)
 
         _ <- clockReturns(clock, timestamp.plusSeconds(3))
         resetException <- userService.resetPassword(user.id, "invalid-reset-token", Password("new-password")).error
@@ -581,7 +593,7 @@ class AuthenticationServiceImplSpec extends AnyFlatSpec with Matchers with MockF
         // The reset completes after login has read the old credentials, but before it verifies the password
         // and stamps the token, so the token's issuedAt ends up later than the reset
         _ <- fixtures.passwordCheckHook.set {
-          userService.forgotPassword(user.email).flatMap { resetToken =>
+          userService.issue(user.email).flatMap { resetToken =>
             userService.resetPassword(user.id, resetToken.token, Password("new-password")).void
           }
         }

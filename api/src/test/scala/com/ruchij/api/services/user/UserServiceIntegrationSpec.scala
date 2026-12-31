@@ -6,7 +6,7 @@ import cats.~>
 import com.ruchij.api.daos.credentials.DoobieCredentialsDao
 import com.ruchij.api.daos.playlist.DoobiePlaylistDao
 import com.ruchij.api.daos.playlist.models.Playlist
-import com.ruchij.api.daos.resettoken.DoobieCredentialsResetTokenDao
+import com.ruchij.core.daos.resettoken.DoobieCredentialsResetTokenDao
 import com.ruchij.api.daos.user.models.{Email, User}
 import com.ruchij.api.daos.user.{DoobieUserDao, UserDao}
 import com.ruchij.api.exceptions.ResourceConflictException
@@ -40,6 +40,17 @@ import scala.concurrent.duration.*
 
 /** Runs UserServiceImpl against real DAOs, on PostgreSQL. */
 class UserServiceIntegrationSpec extends AnyFlatSpec with Matchers {
+
+  private def issueResetToken(using transaction: ConnectionIO ~> IO) = {
+    val user = ApiTestData.NormalUser
+    for {
+      now <- IO.realTimeInstant
+      _ <- transaction(sql"""INSERT INTO credentials (user_id, last_updated_at, hashed_password)
+                  VALUES (${user.id}, ${CoreTestData.Timestamp}, 'hash')""".update.run)
+      request = com.ruchij.core.messaging.models.PasswordResetRequested(user.email.value, "request", now)
+      reset <- transaction(DoobieCredentialsResetTokenDao.issue(request, "test-token", now))
+    } yield reset.get
+  }
 
   private val providers: List[(String, () => CoreResourcesProvider[IO])] =
     List("PostgreSQL" -> (() => new ContainerCoreResourcesProvider[IO]))
@@ -108,7 +119,7 @@ class UserServiceIntegrationSpec extends AnyFlatSpec with Matchers {
                 )
               )
           }
-          _ <- service.forgotPassword(ApiTestData.NormalUser.email)
+          _ <- issueResetToken
 
           deleted <- service.delete(userId, ApiTestData.AdminUser)
 
@@ -226,14 +237,7 @@ class UserServiceIntegrationSpec extends AnyFlatSpec with Matchers {
         val userId = ApiTestData.NormalUser.id
 
         for {
-          // setUpData does not create credentials, so the user needs some before a reset
-          _ <- transaction {
-            sql"""
-                INSERT INTO credentials (user_id, last_updated_at, hashed_password)
-                  VALUES ($userId, ${CoreTestData.Timestamp}, 'hash')
-              """.update.run
-          }
-          resetToken <- service.forgotPassword(ApiTestData.NormalUser.email)
+          resetToken <- issueResetToken
 
           results <- List("password-a", "password-b").parTraverse { password =>
             service.resetPassword(userId, resetToken.token, Password(password)).attempt

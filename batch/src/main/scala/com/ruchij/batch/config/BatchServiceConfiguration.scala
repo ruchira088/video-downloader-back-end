@@ -28,7 +28,8 @@ final case class BatchServiceConfiguration(
   httpProxyConfiguration: Option[HttpProxyConfiguration],
   retryConfiguration: RetryConfiguration = RetryConfiguration.Default,
   healthConfiguration: HealthConfiguration = HealthConfiguration(),
-  metricsConfiguration: MetricsConfiguration = MetricsConfiguration(host"0.0.0.0", port"9003")
+  metricsConfiguration: MetricsConfiguration = MetricsConfiguration(host"0.0.0.0", port"9003"),
+  emailConfiguration: EmailConfiguration = EmailConfiguration()
 ) derives ConfigReader
 
 object BatchServiceConfiguration {

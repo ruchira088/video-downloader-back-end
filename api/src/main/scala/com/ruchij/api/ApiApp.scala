@@ -10,7 +10,7 @@ import com.eed3si9n.ruchij.api.BuildInfo
 import com.ruchij.api.config.ApiServiceConfiguration
 import com.ruchij.api.daos.credentials.DoobieCredentialsDao
 import com.ruchij.api.daos.playlist.DoobiePlaylistDao
-import com.ruchij.api.daos.resettoken.DoobieCredentialsResetTokenDao
+import com.ruchij.core.daos.resettoken.DoobieCredentialsResetTokenDao
 import com.ruchij.api.daos.user.DoobieUserDao
 import com.ruchij.api.models.ApiMessageBrokers
 import com.ruchij.api.services.asset.AssetServiceImpl
@@ -61,7 +61,7 @@ import com.ruchij.core.kv.codecs.KVEncoder.given
 import com.ruchij.core.kv.{KeySpacedKeyValueStore, KeyValueStore, RedisKeyValueStore}
 import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.PubSub
-import com.ruchij.core.messaging.models.VideoWatchMetric
+import com.ruchij.core.messaging.models.{PasswordResetRequested, VideoWatchMetric}
 import com.ruchij.core.monitoring.Sentry
 import com.ruchij.core.monitoring.metrics.*
 import com.ruchij.core.services.cli.CliCommandRunnerImpl
@@ -142,6 +142,7 @@ object ApiApp extends IOApp {
       scheduledVideoDownloadPubSub <- pubSubProvider.pubSub[ScheduledVideoDownload]
       scheduledVideoDeletionPubSub <- pubSubProvider.pubSub[ScheduledVideoDeletion]
       healthCheckPubSub <- pubSubProvider.pubSub[HealthCheckMessage]
+      passwordResetPublisher <- pubSubProvider.pubSub[PasswordResetRequested]
       videoWatchMetricsPublisher <- pubSubProvider.pubSub[VideoWatchMetric]
       workerStatusUpdatePublisher <- pubSubProvider.pubSub[WorkerStatusUpdate]
       scanVideoCommandPublisher <- pubSubProvider.pubSub[ScanVideosCommand]
@@ -163,6 +164,7 @@ object ApiApp extends IOApp {
         healthCheckPubSub,
         workerStatusUpdatePublisher,
         scanVideoCommandPublisher,
+        passwordResetPublisher,
         videoWatchMetricsPublisher
       )
 
@@ -423,6 +425,12 @@ object ApiApp extends IOApp {
 
     } yield Routes(
       userService,
+      email =>
+        (RandomGenerator[F, UUID].generate, Clock[F].timestamp)
+          .mapN { (id, now) =>
+            PasswordResetRequested(email.value, id.toString, now)
+          }
+          .flatMap(messageBrokers.passwordResetPublisher.publishOne),
       apiVideoService,
       videoAnalysisService,
       schedulingService,

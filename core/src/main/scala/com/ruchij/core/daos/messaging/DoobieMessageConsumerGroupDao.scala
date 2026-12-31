@@ -13,10 +13,15 @@ import java.time.Instant
 
 object DoobieMessageConsumerGroupDao extends MessageConsumerGroupDao[ConnectionIO] {
 
-  override def createGroup(channel: String, groupId: String, createdAt: Instant): ConnectionIO[Int] =
+  override def createGroup(
+    channel: String,
+    groupId: String,
+    createdAt: Instant,
+    fromEarliest: Boolean = false
+  ): ConnectionIO[Int] =
     sql"""
       INSERT INTO message_queue_consumer_group (channel, group_id, start_id, created_at, last_polled_at)
-        SELECT $channel, $groupId, COALESCE(MAX(id), 0), $createdAt, $createdAt
+        SELECT $channel, $groupId, CASE WHEN $fromEarliest THEN 0 ELSE COALESCE(MAX(id), 0) END, $createdAt, $createdAt
           FROM message_queue WHERE channel = $channel
     """.update.run
 

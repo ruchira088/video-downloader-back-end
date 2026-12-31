@@ -86,10 +86,16 @@ object Dependencies {
 
   lazy val perceptualHash = "dev.brachtendorf" % "JImageHash" % "1.0.0"
 
+  lazy val jakartaMail = "org.eclipse.angus" % "jakarta.mail" % "2.0.5"
+
   private val AwsSdkVersion = "2.61.4"
 
-  // The fallback sync clients use the async Netty HTTP client, so the SDK's default synchronous client is left out.
+  // SES, SQS and DynamoDB use async Netty. Web identity uses synchronous STS, so keep its default HTTP client.
   private val awsApache5Client = ExclusionRule("software.amazon.awssdk", "apache5-client")
+
+  lazy val awsSts = "software.amazon.awssdk" % "sts" % AwsSdkVersion
+
+  lazy val awsSesV2 = ("software.amazon.awssdk" % "sesv2" % AwsSdkVersion).excludeAll(awsApache5Client)
 
   lazy val awsSqs = ("software.amazon.awssdk" % "sqs" % AwsSdkVersion).excludeAll(awsApache5Client)
 

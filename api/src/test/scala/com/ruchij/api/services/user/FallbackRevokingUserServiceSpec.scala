@@ -2,7 +2,6 @@ package com.ruchij.api.services.user
 
 import cats.effect.IO
 import cats.effect.kernel.Ref
-import com.ruchij.api.daos.resettoken.models.CredentialsResetToken
 import com.ruchij.api.daos.user.models.{Email, Role, User}
 import com.ruchij.api.services.authentication.AuthenticationService.Password
 import com.ruchij.api.services.fallback.FallbackUserRevoker
@@ -74,11 +73,9 @@ class FallbackRevokingUserServiceSpec extends AnyFlatSpec with Matchers with Moc
 
   it should "revoke nothing for the other operations" in runIO {
     val userService = mock[UserService[IO]]
-    val resetToken = CredentialsResetToken("user-1", timestamp, "reset-token")
     (userService.create).expects("John", "Doe", Email("me@ruchij.com"), Password("password")).returns(IO.pure(user))
     (userService.getById).expects("user-1").returns(IO.pure(user))
     (userService.getByEmail).expects(Email("me@ruchij.com")).returns(IO.pure(user))
-    (userService.forgotPassword).expects(Email("me@ruchij.com")).returns(IO.pure(resetToken))
 
     for {
       revoker <- recordingRevoker
@@ -86,11 +83,9 @@ class FallbackRevokingUserServiceSpec extends AnyFlatSpec with Matchers with Moc
       created <- service.create("John", "Doe", Email("me@ruchij.com"), Password("password"))
       byId <- service.getById("user-1")
       byEmail <- service.getByEmail(Email("me@ruchij.com"))
-      token <- service.forgotPassword(Email("me@ruchij.com"))
       revoked <- revoker.users
     } yield {
       List(created, byId, byEmail) mustBe List(user, user, user)
-      token mustBe resetToken
       revoked mustBe empty
     }
   }

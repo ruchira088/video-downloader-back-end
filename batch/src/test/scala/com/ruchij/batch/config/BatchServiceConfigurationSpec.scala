@@ -1,6 +1,7 @@
 package com.ruchij.batch.config
 
 import cats.effect.IO
+import com.ruchij.batch.services.email.EmailService
 import com.ruchij.core.config.{
   HttpProxyConfiguration,
   KafkaConfiguration,
@@ -580,6 +581,31 @@ class BatchServiceConfigurationSpec extends AnyFlatSpec with Matchers {
     } yield {
       default.metricsConfiguration.port.value mustBe 9003
       configured.metricsConfiguration.port.value mustBe 9999
+    }
+  }
+
+  it should "use Mailpit locally and require HTTPS for SES with SDK-managed credentials" in runIO {
+    val variables = RequiredVariables + ("DATABASE_URL" -> "jdbc:postgresql://postgres:5432/video-downloader")
+    val production = variables ++ Map(
+      "EMAIL_PROVIDER" -> "ses",
+      "EMAIL_SENDER" -> "no-reply@ruchij.com",
+      "PASSWORD_RESET_URL" -> "https://api.example.com/users/reset-password",
+      "SES_REGION" -> "us-east-2"
+    )
+    for {
+      local <- BatchServiceConfiguration.parse[IO](PackagedConfiguration(variables))
+      config <- BatchServiceConfiguration.parse[IO](PackagedConfiguration(production)).map(_.emailConfiguration)
+      _ <- EmailService.create[IO](config).use_
+      localSender <- EmailService.create[IO](config.copy(sender = local.emailConfiguration.sender)).use_.attempt
+      insecure <- EmailService.create[IO](config.copy(resetUrl = "http://example.com")).use_.attempt
+      typo <- EmailService.create[IO](config.copy(provider = "unknown")).use_.attempt
+    } yield {
+      local.emailConfiguration mustBe EmailConfiguration()
+      config.provider mustBe "ses"
+      config.sesRegion mustBe "us-east-2"
+      localSender.isLeft mustBe true
+      insecure.isLeft mustBe true
+      typo.isLeft mustBe true
     }
   }
 }

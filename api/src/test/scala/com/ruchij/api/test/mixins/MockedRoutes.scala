@@ -1,5 +1,6 @@
 package com.ruchij.api.test.mixins
 
+import com.ruchij.api.daos.user.models.Email
 import cats.effect.kernel.Async
 import com.ruchij.api.services.asset.AssetService
 import com.ruchij.api.services.authentication.AuthenticationService
@@ -24,6 +25,7 @@ import org.scalatest.{OneInstancePerTest, TestSuite}
 
 trait MockedRoutes[F[_]] extends MockFactory with OneInstancePerTest { self: TestSuite =>
 
+  val requestReset = mockFunction[Email, F[Unit]]
   val userService: UserService[F] = mock[UserService[F]]
   val apiVideoService: ApiVideoService[F] = mock[ApiVideoService[F]]
   val playlistService: PlaylistService[F] = mock[PlaylistService[F]]
@@ -45,6 +47,7 @@ trait MockedRoutes[F[_]] extends MockFactory with OneInstancePerTest { self: Tes
   def createRoutes(): HttpApp[F] =
     Routes(
       userService,
+      requestReset,
       apiVideoService,
       videoAnalysisService,
       apiSchedulingService,

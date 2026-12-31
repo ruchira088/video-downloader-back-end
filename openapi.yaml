@@ -148,12 +148,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
 
+  /users/reset-password:
+    get:
+      tags:
+        - Users
+      summary: Request a link or choose a new password using the emailed link
+      responses:
+        '200':
+          description: Password recovery form
+          content:
+            text/html:
+              schema:
+                type: string
+
   /users/forgot-password:
     put:
       tags:
         - Users
       summary: Request password reset
-      description: Send a password reset token to the user's email
+      description: Queue a reset email if the account exists. At most one link per account per minute.
       requestBody:
         required: true
         content:
@@ -162,11 +175,14 @@ paths:
               $ref: '#/components/schemas/ForgotPasswordRequest'
       responses:
         '200':
-          description: Password reset token sent
+          description: Request accepted regardless of account membership
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ResultResponse'
+
+        '503':
+          description: Messaging service unavailable. Try again later.
 
   /users/id/{userId}/reset-password:
     put:

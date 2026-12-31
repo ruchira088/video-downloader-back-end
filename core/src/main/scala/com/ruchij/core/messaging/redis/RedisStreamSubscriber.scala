@@ -152,7 +152,12 @@ class RedisStreamSubscriber[F[_]: Async, A](
   /** Creates the group from the latest message if it doesn't exist yet, as Kafka does with auto.offset.reset=latest */
   private def createGroup(groupId: String): F[Unit] =
     redisCommands
-      .xGroupCreate(streamKey, groupId, "$", XGroupCreateArgs(mkStream = true))
+      .xGroupCreate(
+        streamKey,
+        groupId,
+        if (messagingTopic.startFromEarliest) "0" else "$",
+        XGroupCreateArgs(mkStream = true)
+      )
       .recover {
         case throwable if Option(throwable.getMessage).exists(_.contains("BUSYGROUP")) => ()
       }

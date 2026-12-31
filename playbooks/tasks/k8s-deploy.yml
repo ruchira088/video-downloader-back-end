@@ -163,6 +163,9 @@
 
     - name: Deploy Batch
       block:
+        - name: Create batch service account
+          command: "kubectl apply -f {{ k8s_output_dir }}/batch/ServiceAccount.yaml --kubeconfig {{ kubeconfig }}"
+
         - name: Create data ConfigMap
           command: "kubectl apply -f {{ k8s_output_dir }}/batch/DataConfigMap.yaml --kubeconfig {{ kubeconfig }}"
 

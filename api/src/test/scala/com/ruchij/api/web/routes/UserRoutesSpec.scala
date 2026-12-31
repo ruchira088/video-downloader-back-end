@@ -1,7 +1,6 @@
 package com.ruchij.api.web.routes
 
 import cats.effect.IO
-import com.ruchij.api.daos.resettoken.models.CredentialsResetToken
 import com.ruchij.api.daos.user.models.{Email, Role, User}
 import com.ruchij.api.exceptions.{AuthorizationException, ResourceConflictException}
 import com.ruchij.api.services.authentication.AuthenticationService.{Password, Secret}
@@ -88,44 +87,28 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
       }
   }
 
-  "PUT /user/forgot-password" should "return success when email exists" in runIO {
-    val email = Email("john.smith@ruchij.com")
-    val resetToken = CredentialsResetToken("john.smith", testTimestamp, "reset-token-123")
-
-    val expectedJsonResponse =
-      json"""{
-        "result": "Password reset token sent to john.smith@ruchij.com"
-      }"""
-
-    (userService.forgotPassword)
-      .expects(email)
-      .returns(IO.pure(resetToken))
-
-    createRoutes()
-      .run(PUT(json"""{"email": "john.smith@ruchij.com"}""", uri"/users/forgot-password"))
-      .flatMap { response =>
-        IO.delay {
-          response must beJsonContentType
-          response must haveJson(expectedJsonResponse)
-          response must haveStatus(Status.Ok)
-        }
-      }
+  "PUT /users/forgot-password" should "acknowledge a queued request without revealing account membership" in runIO {
+    requestReset.expects(Email("john.smith@ruchij.com")).returns(IO.unit)
+    createRoutes().run(PUT(json"""{"email": "john.smith@ruchij.com"}""", uri"/users/forgot-password")).map { response =>
+      response must haveStatus(Status.Ok)
+      response must haveJson(json"""{"result": "If the account exists, a password reset link will be emailed."}""")
+    }
   }
 
-  it should "return not found when email does not exist" in runIO {
-    val email = Email("nonexistent@example.com")
+  it should "report a failed publish" in runIO {
+    requestReset.expects(Email("john.smith@ruchij.com")).returns(IO.raiseError(new RuntimeException("unavailable")))
+    createRoutes().run(PUT(json"""{"email": "john.smith@ruchij.com"}""", uri"/users/forgot-password")).map { response =>
+      response must haveStatus(Status.ServiceUnavailable)
+    }
+  }
 
-    (userService.forgotPassword)
-      .expects(email)
-      .returns(IO.raiseError(ResourceNotFoundException(s"User not found with email: ${email.value}")))
-
-    createRoutes()
-      .run(PUT(json"""{"email": "nonexistent@example.com"}""", uri"/users/forgot-password"))
-      .flatMap { response =>
-        IO.delay {
-          response must haveStatus(Status.NotFound)
-        }
+  "GET /users/reset-password" should "serve the recovery form" in runIO {
+    createRoutes().run(GET(uri"/users/reset-password")).flatMap { response =>
+      response.as[String].map { body =>
+        response must haveStatus(Status.Ok)
+        body must include("new-password")
       }
+    }
   }
 
   "PUT /user/id/:userId/reset-password" should "reset password successfully" in runIO {

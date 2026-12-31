@@ -7,7 +7,7 @@ import com.ruchij.core.daos.scheduling.models.{ScheduledVideoDownload, Schedulin
 import com.ruchij.core.daos.videometadata.models.{CustomVideoSite, VideoMetadata}
 import com.ruchij.core.daos.workers.models.VideoScan.ScanStatus
 import com.ruchij.core.daos.workers.models.{VideoScan, WorkerStatus}
-import com.ruchij.core.messaging.models.VideoWatchMetric
+import com.ruchij.core.messaging.models.{PasswordResetRequested, VideoWatchMetric}
 import com.ruchij.core.services.scheduling.models.{DownloadProgress, WorkerStatusUpdate}
 import com.ruchij.core.types.TimeUtils
 import org.http4s.implicits.*
@@ -47,6 +47,7 @@ object CoreGoldenFormatSpec {
   val formats: List[GoldenFormat] =
     List(
       GoldenFormat.json(scheduledVideoDownload),
+      GoldenFormat.json(PasswordResetRequested("user@example.org", "request-id", timestamp)),
       GoldenFormat.json(DownloadProgress("video-id", timestamp, 2048)),
       GoldenFormat.json(WorkerStatusUpdate(WorkerStatus.Paused)),
       GoldenFormat.json(ScanVideosCommand(timestamp)),

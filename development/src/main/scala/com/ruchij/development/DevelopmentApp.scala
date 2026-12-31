@@ -10,6 +10,7 @@ import com.ruchij.api.ApiApp
 import com.ruchij.api.config.*
 import com.ruchij.api.external.ApiResourcesProvider
 import com.ruchij.api.external.containers.ContainerApiResourcesProvider
+import com.ruchij.batch.external.containers.MailpitContainer
 import com.ruchij.batch.BatchApp
 import com.ruchij.batch.config.{BatchServiceConfiguration, WorkerConfiguration}
 import com.ruchij.batch.services.scheduler.Scheduler
@@ -162,9 +163,13 @@ object DevelopmentApp extends IOApp {
       }
 
       metrics = Metrics.noOp[F]
+      mailpit <- MailpitContainer.create[F]
+      _ <- Resource.eval(logger.info[F](s"Mailpit inbox: ${mailpit.inbox}"))
+      configuration = batchConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig)
+        .copy(emailConfiguration = mailpit.config.copy(resetUrl = "https://api.localhost/users/reset-password"))
       api <- ApiApp.create[F](apiConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig), metrics)
       batch <- BatchApp
-        .program[F](batchConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig), metrics)
+        .program[F](configuration, metrics)
     } yield (api, batch)
 
   private def createSslContext[F[_]: Sync]: F[SSLContext] =

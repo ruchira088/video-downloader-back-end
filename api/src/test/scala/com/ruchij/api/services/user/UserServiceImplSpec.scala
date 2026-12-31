@@ -7,8 +7,8 @@ import com.ruchij.api.daos.credentials.models.Credentials
 import com.ruchij.api.daos.credentials.models.Credentials.HashedPassword
 import com.ruchij.api.daos.playlist.PlaylistDao
 import com.ruchij.api.daos.playlist.models.{Playlist, PlaylistSortBy}
-import com.ruchij.api.daos.resettoken.CredentialsResetTokenDao
-import com.ruchij.api.daos.resettoken.models.CredentialsResetToken
+import com.ruchij.core.daos.resettoken.CredentialsResetTokenDao
+import com.ruchij.core.daos.resettoken.models.CredentialsResetToken
 import com.ruchij.api.daos.user.UserDao
 import com.ruchij.api.daos.user.models.{Email, Role, User}
 import com.ruchij.api.exceptions.{AuthorizationException, ResourceConflictException}
@@ -272,66 +272,6 @@ class UserServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory {
     )
 
     userService.getByEmail(nonExistentEmail).error.map { error =>
-      error mustBe a[ResourceNotFoundException]
-      error.getMessage mustBe s"User not found email=${nonExistentEmail.value}"
-    }
-  }
-
-  "forgotPassword" should "create a password reset token" in runIO {
-    given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
-    given uuidGenerator: RandomGenerator[IO, UUID] = mock[RandomGenerator[IO, UUID]]
-
-    val passwordHashingService = mock[PasswordHashingService[IO]]
-    val userDao = mock[UserDao[IO]]
-    val credentialsDao = mock[CredentialsDao[IO]]
-    val credentialsResetTokenDao = mock[CredentialsResetTokenDao[IO]]
-    val videoTitleDao = mock[VideoTitleDao[IO]]
-    val videoPermissionDao = mock[VideoPermissionDao[IO]]
-
-    (() => uuidGenerator.generate).expects().returning(IO.pure(UUID.fromString("00000000-0000-0000-0000-000000000abc")))
-    (userDao.findByEmail).expects(testEmail).returning(IO.pure(Some(sampleUser)))
-    (credentialsResetTokenDao.insert).expects(*).returning(IO.pure(1))
-
-    val userService = createService(
-      passwordHashingService,
-      userDao,
-      credentialsDao,
-      credentialsResetTokenDao,
-      videoTitleDao,
-      videoPermissionDao
-    )
-
-    userService.forgotPassword(testEmail).map { resetToken =>
-      resetToken.userId mustBe userId
-      resetToken.createdAt mustBe timestamp
-    }
-  }
-
-  it should "throw ResourceNotFoundException when email not found" in runIO {
-    given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
-    given uuidGenerator: RandomGenerator[IO, UUID] = mock[RandomGenerator[IO, UUID]]
-
-    val passwordHashingService = mock[PasswordHashingService[IO]]
-    val userDao = mock[UserDao[IO]]
-    val credentialsDao = mock[CredentialsDao[IO]]
-    val credentialsResetTokenDao = mock[CredentialsResetTokenDao[IO]]
-    val videoTitleDao = mock[VideoTitleDao[IO]]
-    val videoPermissionDao = mock[VideoPermissionDao[IO]]
-
-    val nonExistentEmail = Email("nonexistent@example.com")
-    (() => uuidGenerator.generate).expects().returning(IO.pure(UUID.fromString("00000000-0000-0000-0000-000000000abc")))
-    (userDao.findByEmail).expects(nonExistentEmail).returning(IO.pure(None))
-
-    val userService = createService(
-      passwordHashingService,
-      userDao,
-      credentialsDao,
-      credentialsResetTokenDao,
-      videoTitleDao,
-      videoPermissionDao
-    )
-
-    userService.forgotPassword(nonExistentEmail).error.map { error =>
       error mustBe a[ResourceNotFoundException]
       error.getMessage mustBe s"User not found email=${nonExistentEmail.value}"
     }
@@ -653,45 +593,6 @@ class UserServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory {
       user.lastName mustBe "Smith"
       user.email mustBe email
       user.role mustBe Role.User
-    }
-  }
-
-  "forgotPassword" should "generate proper reset token with correct timestamp" in runIO {
-    given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
-    given uuidGenerator: RandomGenerator[IO, UUID] = mock[RandomGenerator[IO, UUID]]
-
-    val passwordHashingService = mock[PasswordHashingService[IO]]
-    val userDao = mock[UserDao[IO]]
-    val credentialsDao = mock[CredentialsDao[IO]]
-    val credentialsResetTokenDao = mock[CredentialsResetTokenDao[IO]]
-    val videoTitleDao = mock[VideoTitleDao[IO]]
-    val videoPermissionDao = mock[VideoPermissionDao[IO]]
-
-    val tokenUuid = UUID.fromString("22222222-2222-2222-2222-222222222222")
-
-    (() => uuidGenerator.generate).expects().returning(IO.pure(tokenUuid))
-    (userDao.findByEmail).expects(testEmail).returning(IO.pure(Some(sampleUser)))
-    (credentialsResetTokenDao.insert)
-      .expects(where { (token: CredentialsResetToken) =>
-        token.userId == userId &&
-        token.token == tokenUuid.toString &&
-        token.createdAt == timestamp
-      })
-      .returning(IO.pure(1))
-
-    val userService = createService(
-      passwordHashingService,
-      userDao,
-      credentialsDao,
-      credentialsResetTokenDao,
-      videoTitleDao,
-      videoPermissionDao
-    )
-
-    userService.forgotPassword(testEmail).map { resetToken =>
-      resetToken.userId mustBe userId
-      resetToken.token mustBe tokenUuid.toString
-      resetToken.createdAt mustBe timestamp
     }
   }
 

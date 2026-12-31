@@ -7,6 +7,8 @@ import cats.effect.std.Dispatcher
 import cats.implicits.*
 import com.eed3si9n.ruchij.batch.BuildInfo
 import com.ruchij.batch.config.BatchServiceConfiguration
+import com.ruchij.batch.services.email.{EmailService, PasswordResetEmails}
+import com.ruchij.core.daos.resettoken.DoobieCredentialsResetTokenDao
 import com.ruchij.batch.health.BatchHealth
 import com.ruchij.batch.daos.filesync.DoobieFileSyncDao
 import com.ruchij.batch.daos.scheduling.DoobieBatchSchedulingDao
@@ -38,7 +40,7 @@ import com.ruchij.core.kv.codecs.KVEncoder.given
 import com.ruchij.core.kv.{KeySpacedKeyValueStore, RedisKeyValueStore}
 import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.PubSub
-import com.ruchij.core.messaging.models.VideoWatchMetric
+import com.ruchij.core.messaging.models.{PasswordResetRequested, VideoWatchMetric}
 import com.ruchij.core.monitoring.Sentry
 import com.ruchij.core.monitoring.metrics.*
 import com.ruchij.core.services.cli.CliCommandRunnerImpl
@@ -179,6 +181,16 @@ object BatchApp extends IOApp {
               }.void
             }
           }
+          resetSubscriber <- pubSubProvider.pubSub[PasswordResetRequested]
+          emailService <- EmailService.create[F](batchServiceConfiguration.emailConfiguration)
+          passwordResetEmails = withTransaction("password-reset") {
+            PasswordResetEmails.stream(
+              resetSubscriber,
+              DoobieCredentialsResetTokenDao,
+              emailService,
+              batchServiceConfiguration.emailConfiguration.resetUrl
+            )
+          }
           downloadProgressPublisher <- pubSubProvider.pubSub[DownloadProgress]
           scheduledVideoDownloadPubSub <- pubSubProvider.pubSub[ScheduledVideoDownload]
           workerStatusUpdatesSubscriber <- pubSubProvider.pubSub[WorkerStatusUpdate]
@@ -307,6 +319,7 @@ object BatchApp extends IOApp {
               BatchJobMetrics.duplicateDetectionService(metrics, batchDuplicateDetectionService),
               videoWatchMetricsSubscriber,
               scanForVideosCommandSubscriber,
+              passwordResetEmails,
               workerDao,
               DoobieMessageDao,
               pubSubProvider.messageTransaction,

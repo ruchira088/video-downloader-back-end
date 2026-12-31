@@ -90,7 +90,7 @@ class DoobieSubscriber[F[_]: Async: Clock, G[_]: Monad, A](
             .as(claimed)
 
         case None =>
-          transaction(consumerGroupDao.createGroup(channel, groupId, timestamp)).void
+          transaction(consumerGroupDao.createGroup(channel, groupId, timestamp, messagingTopic.startFromEarliest)).void
             .recover {
               // Another consumer created the group at the same time
               case sqlException: SQLException if sqlException.getSQLState == UniqueViolationSqlState => ()

@@ -26,7 +26,7 @@ class KafkaSubscriber[F[_]: Async: Parallel, A](kafkaConfiguration: KafkaConfigu
             KafkaConsumer.resource {
               ConsumerSettings[F, Unit, A](GenericDeserializer[F, Unit], topic.deserializer[F](kafkaConfiguration))
                 .withBootstrapServers(kafkaConfiguration.bootstrapServers)
-                .withAutoOffsetReset(AutoOffsetReset.Latest)
+                .withAutoOffsetReset(if (topic.startFromEarliest) AutoOffsetReset.Earliest else AutoOffsetReset.Latest)
                 .withGroupId(kafkaConfiguration.topicName(groupId))
             }
           }

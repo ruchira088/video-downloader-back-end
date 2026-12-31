@@ -52,6 +52,7 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
   duplicateDetectionService: BatchDuplicateDetectionService[F],
   videoWatchMetricsSubscriber: Subscriber[F, VideoWatchMetric],
   scanForVideosCommandSubscriber: Subscriber[F, ScanVideosCommand],
+  passwordResetEmails: Stream[F, Unit],
   workerDao: WorkerDao[T],
   messageDao: MessageDao[T],
   maybeMessageTransaction: Option[T ~> F],
@@ -233,6 +234,7 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
     // A failure in any of the background streams would otherwise end `run` and take the batch application down with
     // it. Each stream handles the failures of a single tick or message itself, and is restarted if it fails anyway.
     idleWorkers
+      .concurrently(restartOnFailure("Password reset subscription")(passwordResetEmails))
       .concurrently {
         restartOnFailure("Scheduled video download updates subscription") {
           publishScheduledVideoDownloadsUpdatesToTopic(scheduledVideoDownloadsTopic)

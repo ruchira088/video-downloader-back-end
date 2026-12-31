@@ -15,6 +15,7 @@ spec:
         app: batch
         branch: "{{ git_branch }}"
     spec:
+      serviceAccountName: batch
       imagePullSecrets:
         - name: docker-registry-credentials
       containers:
@@ -52,6 +53,11 @@ spec:
             - secretRef:
                 name: batch-secrets
           volumeMounts:
+{% if env == 'production' %}
+            - name: aws-token
+              mountPath: /var/run/secrets/aws
+              readOnly: true
+{% endif %}
             - mountPath: /opt/data
               name: file-config-map
 {% for path_mapping in host_path_mappings %}
@@ -59,6 +65,15 @@ spec:
               name: "path-mapping-{{ loop.index }}"
 {% endfor %}
       volumes:
+{% if env == 'production' %}
+        - name: aws-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: sts.amazonaws.com
+                  expirationSeconds: 3600
+                  path: token
+{% endif %}
         - name: file-config-map
           configMap:
             name: batch-file-config-map

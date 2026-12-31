@@ -32,7 +32,8 @@ API for video management, metadata handling, user authentication, and batch proc
 | Messaging | Apache Kafka 8.4.1-ccs / Redis Streams / PostgreSQL (Doobie) |
 | Caching | Redis 8 |
 | Configuration | PureConfig 0.17.12 |
-| AWS | AWS SDK for Java 2.61.4 (SQS, DynamoDB — fallback sync) |
+| AWS | AWS SDK for Java 2.61.4 (SQS, DynamoDB, SES v2 and STS) |
+| Email | Amazon SES v2 (production), Eclipse Angus Jakarta Mail 2.0.5 and Mailpit 1.27.8 (local) |
 | Networking | Netty 4.1.140.Final (every module pinned to one version for the AWS SDK and Redis clients) |
 | Metrics | Micrometer 1.18.1 (Prometheus, Grafana) |
 | Testing | ScalaTest 3.2.20, ScalaMock 7.6.3, Cats Effect Testkit 3.7.1 |
@@ -284,6 +285,57 @@ The embedded batch scheduler in `development/run` does not start a separate heal
 |----------|-------------|---------|
 | `HASHED_ADMIN_PASSWORD` | BCrypt-hashed admin password | Hash of `top-secret` |
 
+### Password recovery
+
+Open `/users/reset-password` on the API host to request a link. The same page reads the user ID and token from
+the emailed URL fragment and submits them with the new password. The API never returns a reset token to the caller.
+
+- `sbt development/run` starts Mailpit and logs the inbox URL. Open <https://api.localhost/users/reset-password>.
+- Docker Compose uses the same recovery URL. Read captured messages at <http://localhost:8025>.
+- With separate apps, start Mailpit with `docker compose up -d mailpit`. Run both `sbt api/run` and `sbt batch/run`
+  against the same messaging backend and database. Open <http://localhost:8000/users/reset-password>.
+
+The API publishes the email address, request ID and request time on `password-reset-requests`. A 200 response
+acknowledges publication for both known and unknown addresses. A failed publish returns 503. Restrict access to
+the topic because it contains email addresses. Reset tokens never enter PubSub.
+
+Batch replicas share the `password-reset-emails` consumer group. It starts at the earliest retained message and
+skips requests that are four hours old or predate a password change. For Kafka, provision
+`<KAFKA_PREFIX>-password-reset-requests` before deployment if topic auto-creation is disabled.
+
+The worker skips invalid recipients and tries delivery up to three times with the same link. If delivery still fails,
+it leaves the message uncommitted for redelivery. A worker can reclaim an unfinished request after two minutes.
+PostgreSQL records delivery before the worker commits the message, so replay after a failed commit skips the send.
+If a worker stops after the provider accepts a message but before the database records delivery, the recipient may get
+a replacement link.
+
+PostgreSQL stores only the SHA-256 digest of the latest token for each account. Requests within one minute leave
+the existing link intact. Each link expires after four hours. A successful reset consumes it and revokes existing
+sessions. Migration V048 removes old plaintext tokens. V049 tracks delivery and preserves existing hashed links.
+
+Configure the following variables on the batch worker.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `EMAIL_PROVIDER` | `mailpit` | `mailpit` or `ses` |
+| `EMAIL_SENDER` | `no-reply@localhost` | Sender mailbox |
+| `PASSWORD_RESET_URL` | `http://localhost:8000/users/reset-password` | Trusted recovery page URL, HTTPS for SES |
+| `MAILPIT_HOST`, `MAILPIT_PORT` | `localhost`, `1025` | Local SMTP listener |
+| `SES_REGION` | `ap-southeast-2` | AWS region for the SES v2 client |
+
+With `EMAIL_PROVIDER=ses`, the batch worker uses the AWS SDK's async `SendEmail` API over HTTPS (port 443).
+The SDK resolves credentials through its default provider chain. Mailpit uses unauthenticated SMTP locally.
+
+Production requires the home K3s OIDC provider (`oidc.home.ruchij.com`) in IAM and a verified `ruchij.com` SES
+identity in `ap-southeast-2`. Ensure SES can send to unverified recipients. Apply the Terraform project before
+running the playbook. It reads the role ARN from SSM at `/video-downloader/production/password-reset/role-arn`
+and builds the recovery URL from the API hostname.
+
+Only the `batch` service account in `video-downloader-back-end` can assume `video-downloader-batch-ses`.
+K3s projects a rotating token for `sts.amazonaws.com`. The SDK uses `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE`
+to exchange it through STS for temporary credentials. Keep static AWS credentials out of the batch pod because
+they take precedence in the SDK chain. The role allows only `ses:SendEmail` from `no-reply@ruchij.com`.
+
 ## Metrics
 
 The API and batch serve Prometheus metrics at `/metrics`, on a port of their own (`9002` and `9003`) that the ingress
@@ -339,7 +391,8 @@ The API provides 30+ endpoints organized into the following categories:
 
 ### Users
 - `POST /users` - Create user
-- `POST /users/forgot-password` - Request password reset
+- `GET /users/reset-password` - Open the password recovery form
+- `PUT /users/forgot-password` - Request a password reset email
 - `PUT /users/id/{userId}/reset-password` - Reset password
 - `PUT /users/id/{userId}` - Update user
 - `DELETE /users/id/{userId}` - Delete user
@@ -468,6 +521,7 @@ The `docker-compose.yml` orchestrates the following services:
 |---------|------|-------------|
 | API (x3) | 8000 | REST API instances |
 | Batch (x3) | - | Batch processing workers |
+| Mailpit | 1025, 8025 | Local SMTP and web inbox |
 | PostgreSQL | 5432 | Primary database |
 | Redis | 6379 | Cache layer |
 | Kafka | 9092 | Message broker (KRaft mode, default pubsub backend) |

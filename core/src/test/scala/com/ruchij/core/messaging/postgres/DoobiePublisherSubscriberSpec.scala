@@ -465,8 +465,13 @@ class FlakyConsumerGroupDao(
       else connectionDelay(())
     }
 
-  override def createGroup(channel: String, groupId: String, createdAt: Instant): ConnectionIO[Int] =
-    underlying.createGroup(channel, groupId, createdAt)
+  override def createGroup(
+    channel: String,
+    groupId: String,
+    createdAt: Instant,
+    fromEarliest: Boolean = false
+  ): ConnectionIO[Int] =
+    underlying.createGroup(channel, groupId, createdAt, fromEarliest)
 
   override def lockGroup(channel: String, groupId: String): ConnectionIO[Option[Long]] =
     connectionDelay(lockCalls.incrementAndGet())

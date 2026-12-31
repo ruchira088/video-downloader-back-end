@@ -542,6 +542,7 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
       duplicateDetectionService = new StubBatchDuplicateDetectionService,
       videoWatchMetricsSubscriber = videoWatchMetricsSubscriber,
       scanForVideosCommandSubscriber = scanForVideosCommandSubscriber,
+      passwordResetEmails = fs2.Stream.empty,
       workerDao = workerDao,
       messageDao = new StubMessageDao,
       maybeMessageTransaction = maybeMessageTransaction,

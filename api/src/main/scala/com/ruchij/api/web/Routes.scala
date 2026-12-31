@@ -1,6 +1,7 @@
 package com.ruchij.api.web
 
 import cats.effect.Async
+import com.ruchij.api.daos.user.models.Email
 import cats.implicits.*
 import com.ruchij.api.services.asset.AssetService
 import com.ruchij.api.services.authentication.AuthenticationService
@@ -31,6 +32,7 @@ object Routes {
 
   def apply[F[_]: Async: Clock: Compression](
     userService: UserService[F],
+    requestReset: Email => F[Unit],
     apiVideoService: ApiVideoService[F],
     videoAnalysisService: VideoAnalysisService[F],
     apiSchedulingService: ApiSchedulingService[F],
@@ -54,7 +56,7 @@ object Routes {
     val contextRoutes: ContextRoutes[RequestContext, F] =
       WebServerRoutes[F] <+>
         ContextRouter[F, RequestContext](
-          "/users" -> UserRoutes(userService, authenticationService),
+          "/users" -> UserRoutes(userService, authenticationService, requestReset),
           "/authentication" -> AuthenticationRoutes(authenticationService),
           "/schedule" -> authMiddleware(
             SchedulingRoutes(

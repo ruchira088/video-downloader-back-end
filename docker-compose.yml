@@ -1,4 +1,10 @@
 services:
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
   load-balancer:
     image: nginx:stable-alpine
     healthcheck:
@@ -82,6 +88,8 @@ services:
   batch-1: &batch-app
     image: ghcr.io/ruchira088/video-downloader-batch:main
     depends_on:
+      mailpit:
+        condition: service_started
       postgres:
         condition: service_healthy
       migration-application:
@@ -101,6 +109,8 @@ services:
       - "./images:/opt/images"
       - "./batch/src/main/resources/logback.xml:/opt/data/logback.xml"
     environment:
+      MAILPIT_HOST: "mailpit"
+      PASSWORD_RESET_URL: "https://api.localhost/users/reset-password"
       DATABASE_URL: "jdbc:postgresql://postgres:5432/video-downloader"
       DATABASE_USER: "admin"
       DATABASE_PASSWORD: "password"

@@ -2,7 +2,6 @@ package com.ruchij.api.services.user
 
 import cats.FlatMap
 import cats.implicits.*
-import com.ruchij.api.daos.resettoken.models.CredentialsResetToken
 import com.ruchij.api.daos.user.models.{Email, User}
 import com.ruchij.api.services.authentication.AuthenticationService.Password
 import com.ruchij.api.services.fallback.FallbackUserRevoker
@@ -21,8 +20,6 @@ class FallbackRevokingUserService[F[_]: FlatMap](
   override def getById(userId: String): F[User] = userService.getById(userId)
 
   override def getByEmail(email: Email): F[User] = userService.getByEmail(email)
-
-  override def forgotPassword(email: Email): F[CredentialsResetToken] = userService.forgotPassword(email)
 
   override def resetPassword(userId: String, resetToken: String, password: Password): F[User] =
     userService.resetPassword(userId, resetToken, password).flatTap(fallbackUserRevoker.revoke)

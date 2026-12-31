@@ -20,6 +20,7 @@ object Endpoints {
       "/authentication/user",
       "/users",
       "/users/forgot-password",
+      "/users/reset-password",
       "/users/id/{userId}/reset-password",
       "/users/id/{userId}",
       "/videos/search",

@@ -5,7 +5,7 @@ import cats.effect.kernel.Resource
 import com.ruchij.core.commands.ScanVideosCommand
 import com.ruchij.core.config.KafkaConfiguration
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload
-import com.ruchij.core.messaging.models.VideoWatchMetric
+import com.ruchij.core.messaging.models.{PasswordResetRequested, VideoWatchMetric}
 import com.ruchij.core.services.scheduling.models.{DownloadProgress, WorkerStatusUpdate}
 import fs2.kafka.vulcan.{AvroSettings, SchemaRegistryClientSettings, avroDeserializer, avroSerializer}
 import fs2.kafka.{ValueDeserializer, ValueSerializer}
@@ -23,6 +23,9 @@ import vulcan.Codec as AvroCodec
 trait MessagingTopic[A] {
   val name: String
 
+  /** Commands that must survive publication before the first subscriber starts opt in to replay. */
+  def startFromEarliest: Boolean = false
+
   val avroCodec: AvroCodec[A]
 
   val jsonCodec: JsonCodec[A]
@@ -39,6 +42,13 @@ trait MessagingTopic[A] {
 }
 
 object MessagingTopic {
+  given PasswordResetRequestedTopic: MessagingTopic[PasswordResetRequested] {
+    override val name = "password-reset-requests"
+    override val startFromEarliest = true
+    override val avroCodec: AvroCodec[PasswordResetRequested] = AvroCodec.derive[PasswordResetRequested]
+    override val jsonCodec: JsonCodec[PasswordResetRequested] = deriveJsonCodec[PasswordResetRequested]
+  }
+
   given ScheduledVideoDownloadTopic: MessagingTopic[ScheduledVideoDownload] {
     override val name: String = "scheduled-video-downloads"
 

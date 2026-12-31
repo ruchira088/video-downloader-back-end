@@ -1,6 +1,8 @@
 package com.ruchij.api.web.routes
 
 import cats.effect.Async
+import com.ruchij.api.daos.user.models.Email
+import org.http4s.StaticFile
 import cats.implicits.*
 import com.ruchij.api.circe.ValueClassCodecs.given
 import com.ruchij.api.services.authentication.AuthenticationService
@@ -17,9 +19,11 @@ import org.http4s.circe.CirceEntityCodec.*
 import org.http4s.dsl.Http4sDsl
 
 object UserRoutes {
-  def apply[F[_]: Async](userService: UserService[F], authenticationService: AuthenticationService[F])(using
-    dsl: Http4sDsl[F]
-  ): ContextRoutes[RequestContext, F] = {
+  def apply[F[_]: Async](
+    userService: UserService[F],
+    authenticationService: AuthenticationService[F],
+    requestReset: Email => F[Unit]
+  )(using dsl: Http4sDsl[F]): ContextRoutes[RequestContext, F] = {
     import dsl.*
 
     val unauthenticatedRoutes =
@@ -31,11 +35,16 @@ object UserRoutes {
             response <- Created(user)
           } yield response
 
+        case GET -> Root / "reset-password" as _ =>
+          StaticFile.fromResource[F]("reset-password.html").getOrElseF(NotFound())
+
         case contextRequest @ PUT -> Root / "forgot-password" as _ =>
           for {
             ForgotPasswordRequest(email) <- contextRequest.to[ForgotPasswordRequest]
-            _ <- userService.forgotPassword(email)
-            response <- Ok(ResultResponse(s"Password reset token sent to ${email.value}"))
+            result <- requestReset(email).attempt
+            response <-
+              if (result.isRight) Ok(ResultResponse("If the account exists, a password reset link will be emailed."))
+              else ServiceUnavailable(ResultResponse("Please try again later."))
           } yield response
 
         case contextRequest @ PUT -> Root / "id" / userId / "reset-password" as _ =>

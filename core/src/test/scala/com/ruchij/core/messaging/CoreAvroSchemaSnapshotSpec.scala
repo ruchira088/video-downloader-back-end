@@ -7,6 +7,7 @@ class CoreAvroSchemaSnapshotSpec
     extends AvroSchemaSnapshotSpec(
       "core",
       List(
+        PasswordResetRequestedTopic,
         ScheduledVideoDownloadTopic,
         DownloadProgressTopic,
         WorkerStatusUpdateTopic,
