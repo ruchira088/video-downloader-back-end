@@ -102,15 +102,6 @@ class UserRoutesSpec extends AnyFlatSpec with Matchers with MockedRoutesIO {
     }
   }
 
-  "GET /users/reset-password" should "serve the recovery form" in runIO {
-    createRoutes().run(GET(uri"/users/reset-password")).flatMap { response =>
-      response.as[String].map { body =>
-        response must haveStatus(Status.Ok)
-        body must include("new-password")
-      }
-    }
-  }
-
   "PUT /user/id/:userId/reset-password" should "reset password successfully" in runIO {
     val password = Password("new-secure-password")
     val updatedUser = ApiTestData.NormalUser

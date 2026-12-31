@@ -94,7 +94,7 @@ class PasswordResetSpec extends AnyFlatSpec with Matchers {
         }
         message <- client.expect[Json](s"${mailpit.inbox}/api/v1/message/$id")
         text <- IO.fromEither(message.hcursor.get[String]("Text"))
-        link <- IO.fromOption(text.linesIterator.find(_.startsWith(mailpit.config.resetUrl + "#")))(
+        link <- IO.fromOption(text.linesIterator.find(_.startsWith("http://localhost:5173/reset-password#")))(
           new AssertionError("Missing link")
         )
         params = org.http4s.Query.unsafeFromString(link.split("#").last).params

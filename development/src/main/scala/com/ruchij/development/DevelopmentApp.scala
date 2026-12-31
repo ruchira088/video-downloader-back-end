@@ -166,7 +166,7 @@ object DevelopmentApp extends IOApp {
       mailpit <- MailpitContainer.create[F]
       _ <- Resource.eval(logger.info[F](s"Mailpit inbox: ${mailpit.inbox}"))
       configuration = batchConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig)
-        .copy(emailConfiguration = mailpit.config.copy(resetUrl = "https://api.localhost/users/reset-password"))
+        .copy(emailConfiguration = mailpit.config)
       api <- ApiApp.create[F](apiConfig(databaseConfig, redisConfig, kafkaConfig, spaSiteRendererConfig), metrics)
       batch <- BatchApp
         .program[F](configuration, metrics)

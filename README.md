@@ -287,13 +287,13 @@ The embedded batch scheduler in `development/run` does not start a separate heal
 
 ### Password recovery
 
-Open `/users/reset-password` on the API host to request a link. The same page reads the user ID and token from
-the emailed URL fragment and submits them with the new password. The API never returns a reset token to the caller.
+Select **Forgot password?** on the front-end sign-in page. Production links open
+<https://videos.ruchij.com/reset-password>. The front end reads the user ID and token from the fragment,
+removes it from the address bar and submits the new password to the API.
 
-- `sbt development/run` starts Mailpit and logs the inbox URL. Open <https://api.localhost/users/reset-password>.
-- Docker Compose uses the same recovery URL. Read captured messages at <http://localhost:8025>.
-- With separate apps, start Mailpit with `docker compose up -d mailpit`. Run both `sbt api/run` and `sbt batch/run`
-  against the same messaging backend and database. Open <http://localhost:8000/users/reset-password>.
+Run the front end with `npm run start:local` at <http://localhost:5173/reset-password> for local development.
+`sbt development/run` logs the Mailpit inbox URL. Docker Compose exposes Mailpit at <http://localhost:8025>.
+For separate services, point the front end at the matching API with `VITE_API_URL`.
 
 The API publishes the email address, request ID and request time on `password-reset-requests`. A 200 response
 acknowledges publication for both known and unknown addresses. A failed publish returns 503. Restrict access to
@@ -319,7 +319,7 @@ Configure the following variables on the batch worker.
 |----------|---------|---------|
 | `EMAIL_PROVIDER` | `mailpit` | `mailpit` or `ses` |
 | `EMAIL_SENDER` | `no-reply@localhost` | Sender mailbox |
-| `PASSWORD_RESET_URL` | `http://localhost:8000/users/reset-password` | Trusted recovery page URL, HTTPS for SES |
+| `PASSWORD_RESET_URL` | `http://localhost:5173/reset-password` | Trusted recovery page URL, HTTPS for SES |
 | `MAILPIT_HOST`, `MAILPIT_PORT` | `localhost`, `1025` | Local SMTP listener |
 | `SES_REGION` | `ap-southeast-2` | AWS region for the SES v2 client |
 
@@ -329,7 +329,7 @@ The SDK resolves credentials through its default provider chain. Mailpit uses un
 Production requires the home K3s OIDC provider (`oidc.home.ruchij.com`) in IAM and a verified `ruchij.com` SES
 identity in `ap-southeast-2`. Ensure SES can send to unverified recipients. Apply the Terraform project before
 running the playbook. It reads the role ARN from SSM at `/video-downloader/production/password-reset/role-arn`
-and builds the recovery URL from the API hostname.
+and configures the front-end recovery URL for the deployment environment.
 
 Only the `batch` service account in `video-downloader-back-end` can assume `video-downloader-batch-ses`.
 K3s projects a rotating token for `sts.amazonaws.com`. The SDK uses `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE`
@@ -391,7 +391,6 @@ The API provides 30+ endpoints organized into the following categories:
 
 ### Users
 - `POST /users` - Create user
-- `GET /users/reset-password` - Open the password recovery form
 - `PUT /users/forgot-password` - Request a password reset email
 - `PUT /users/id/{userId}/reset-password` - Reset password
 - `PUT /users/id/{userId}` - Update user

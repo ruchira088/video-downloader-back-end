@@ -2,7 +2,6 @@ package com.ruchij.api.web.routes
 
 import cats.effect.Async
 import com.ruchij.api.daos.user.models.Email
-import org.http4s.StaticFile
 import cats.implicits.*
 import com.ruchij.api.circe.ValueClassCodecs.given
 import com.ruchij.api.services.authentication.AuthenticationService
@@ -34,9 +33,6 @@ object UserRoutes {
             user <- userService.create(firstName, lastName, email, password)
             response <- Created(user)
           } yield response
-
-        case GET -> Root / "reset-password" as _ =>
-          StaticFile.fromResource[F]("reset-password.html").getOrElseF(NotFound())
 
         case contextRequest @ PUT -> Root / "forgot-password" as _ =>
           for {

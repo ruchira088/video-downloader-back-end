@@ -5,7 +5,7 @@ import pureconfig.ConfigReader
 final case class EmailConfiguration(
   provider: String = "mailpit",
   sender: String = "no-reply@localhost",
-  resetUrl: String = "http://localhost:8000/users/reset-password",
+  resetUrl: String = "http://localhost:5173/reset-password",
   mailpitHost: String = "localhost",
   mailpitPort: Int = 1025,
   sesRegion: String = "ap-southeast-2"

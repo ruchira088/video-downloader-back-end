@@ -110,7 +110,7 @@ services:
       - "./batch/src/main/resources/logback.xml:/opt/data/logback.xml"
     environment:
       MAILPIT_HOST: "mailpit"
-      PASSWORD_RESET_URL: "https://api.localhost/users/reset-password"
+      PASSWORD_RESET_URL: "http://localhost:5173/reset-password"
       DATABASE_URL: "jdbc:postgresql://postgres:5432/video-downloader"
       DATABASE_USER: "admin"
       DATABASE_PASSWORD: "password"
