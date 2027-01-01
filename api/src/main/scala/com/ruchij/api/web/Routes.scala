@@ -8,6 +8,7 @@ import com.ruchij.api.services.authentication.AuthenticationService
 import com.ruchij.api.services.detection.ApiDuplicateDetectionService
 import com.ruchij.api.services.health.HealthService
 import com.ruchij.api.services.models.Context.RequestContext
+import com.ruchij.api.services.passkey.PasskeyService
 import com.ruchij.api.services.playlist.PlaylistService
 import com.ruchij.api.services.scheduling.ApiSchedulingService
 import com.ruchij.api.services.scheduling.models.ScheduledVideoDeletion
@@ -41,6 +42,7 @@ object Routes {
     videoWatchHistoryService: VideoWatchHistoryService[F],
     healthService: HealthService[F],
     authenticationService: AuthenticationService[F],
+    passkeyService: PasskeyService[F],
     downloadProgressStream: Stream[F, DownloadProgress],
     scheduledVideoDownloadUpdatesStream: Stream[F, ScheduledVideoDownload],
     scheduledVideoDeletionsStream: Stream[F, ScheduledVideoDeletion],
@@ -58,6 +60,7 @@ object Routes {
         ContextRouter[F, RequestContext](
           "/users" -> UserRoutes(userService, authenticationService, requestReset),
           "/authentication" -> AuthenticationRoutes(authenticationService),
+          "/authentication/passkeys" -> PasskeyRoutes(passkeyService, authenticationService),
           "/schedule" -> authMiddleware(
             SchedulingRoutes(
               apiSchedulingService,

@@ -6,6 +6,7 @@ import com.ruchij.api.services.asset.AssetService
 import com.ruchij.api.services.authentication.AuthenticationService
 import com.ruchij.api.services.detection.ApiDuplicateDetectionService
 import com.ruchij.api.services.health.HealthService
+import com.ruchij.api.services.passkey.PasskeyService
 import com.ruchij.api.services.playlist.PlaylistService
 import com.ruchij.api.services.scheduling.ApiSchedulingService
 import com.ruchij.api.services.scheduling.models.ScheduledVideoDeletion
@@ -35,6 +36,7 @@ trait MockedRoutes[F[_]] extends MockFactory with OneInstancePerTest { self: Tes
   val videoWatchHistoryService: VideoWatchHistoryService[F] = mock[VideoWatchHistoryService[F]]
   val healthService: HealthService[F] = mock[HealthService[F]]
   val authenticationService: AuthenticationService[F] = mock[AuthenticationService[F]]
+  val passkeyService: PasskeyService[F] = mock[PasskeyService[F]]
   val downloadProgressStream: Stream[F, DownloadProgress] = Stream.empty
   val scheduledVideoDownloadUpdatesStream: Stream[F, ScheduledVideoDownload] = Stream.empty
   val scheduledVideoDeletionsStream: Stream[F, ScheduledVideoDeletion] = Stream.empty
@@ -56,6 +58,7 @@ trait MockedRoutes[F[_]] extends MockFactory with OneInstancePerTest { self: Tes
       videoWatchHistoryService,
       healthService,
       authenticationService,
+      passkeyService,
       downloadProgressStream,
       scheduledVideoDownloadUpdatesStream,
       scheduledVideoDeletionsStream,

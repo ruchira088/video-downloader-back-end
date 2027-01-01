@@ -36,6 +36,8 @@ import com.ruchij.api.services.health.HealthServiceImpl
 import com.ruchij.api.services.health.models.kv.HealthCheckKey
 import com.ruchij.api.services.health.models.kv.HealthCheckKey.HealthCheckKeySpace
 import com.ruchij.api.services.health.models.messaging.HealthCheckMessage
+import com.ruchij.api.services.passkey.models.PasskeyCeremony.given
+import com.ruchij.api.services.passkey.{MeteredPasskeyService, PasskeyService, PasskeyServiceImpl}
 import com.ruchij.api.services.playlist.PlaylistServiceImpl
 import com.ruchij.api.services.scheduling.ApiSchedulingServiceImpl
 import com.ruchij.api.services.scheduling.models.ScheduledVideoDeletion
@@ -246,6 +248,31 @@ object ApiApp extends IOApp {
         }
       )
 
+    val passkeyService: PasskeyService[F] =
+      new MeteredPasskeyService[F](
+        metrics,
+        withTransaction("passkeys") {
+          new PasskeyServiceImpl[F, ConnectionIO](
+            authenticationKeyStore,
+            new KeySpacedKeyValueStore(LoginCeremonyKeySpace, meteredKeyValueStore(LoginCeremonyKeySpace.name)),
+            new KeySpacedKeyValueStore(
+              RegistrationCeremonyKeySpace,
+              meteredKeyValueStore(RegistrationCeremonyKeySpace.name)
+            ),
+            passwordHashingService,
+            DoobieUserDao,
+            DoobieCredentialsDao,
+            DoobiePasskeyDao,
+            new SessionIssuer[F](
+              authenticationKeyStore,
+              apiServiceConfiguration.authenticationConfiguration.sessionDuration
+            ),
+            apiServiceConfiguration.authenticationConfiguration.passkeyRelyingPartyId,
+            apiServiceConfiguration.authenticationConfiguration.passkeyOrigins
+          )
+        }
+      )
+
     val youTubeVideoDownloader = new YouTubeVideoDownloaderImpl[F](
       cliCommandRunner,
       proxiedHttpClient,
@@ -442,6 +469,7 @@ object ApiApp extends IOApp {
       videoWatchHistoryService,
       healthService,
       authenticationService,
+      passkeyService,
       backgroundService.downloadProgress,
       backgroundService.updates,
       backgroundService.deletions,
