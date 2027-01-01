@@ -200,8 +200,8 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
       snapshots <- fixture.snapshots.get
       enrichedVideoIds <- fixture.enrichedVideoIds.get
       _ <- IO.delay {
-        // The stale snapshots are deleted before the enrichment service regenerates them
-        snapshots.get("snapshot-video") mustBe None
+        // Replacing the stale snapshots is left to the enrichment service, which only does so once it has new ones
+        snapshots.get("snapshot-video").map(_.size) mustBe Some(3)
         enrichedVideoIds mustBe List("snapshot-video")
       }
     } yield (): Unit
@@ -224,6 +224,48 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
 
       enrichedVideoIds <- fixture.enrichedVideoIds.get
       _ <- IO.delay { enrichedVideoIds mustBe empty }
+    } yield (): Unit
+  }
+
+  private def snapshotPaths(videoId: String): List[String] =
+    (1 to VideoEnrichmentService.SnapshotCount).map(index => s"/images/$videoId-$index.jpg").toList
+
+  it should "recreate the snapshots of videos that are missing a snapshot file" in runIO {
+    val files =
+      List("/videos/complete.mp4", "/videos/damaged.mp4") ++ snapshotPaths("complete") ++ snapshotPaths("damaged").tail
+
+    for {
+      fixture <- TestFixture.create(files = files, mountedFolders = Set("/videos", "/other-videos", "/images"))
+      _ <- List("complete", "damaged").traverse { videoId =>
+        fixture.insertVideo(videoId, s"/videos/$videoId.mp4", VideoEnrichmentService.SnapshotCount)
+      }
+
+      result <- fixture.synchronizationService.sync
+      enrichedVideoIds <- fixture.enrichedVideoIds.get
+
+      _ <- IO.delay {
+        result.videoCountOfSnapshotsUpdated mustBe 1
+        enrichedVideoIds mustBe List("damaged")
+      }
+    } yield (): Unit
+  }
+
+  it should "not recreate every snapshot when the image folder is empty, as it may not be mounted" in runIO {
+    for {
+      fixture <- TestFixture.create(
+        files = List("/videos/complete.mp4"),
+        mountedFolders = Set("/videos", "/other-videos", "/images"),
+        directories = List("/images")
+      )
+      _ <- fixture.insertVideo("complete", "/videos/complete.mp4", VideoEnrichmentService.SnapshotCount)
+
+      result <- fixture.synchronizationService.sync
+      enrichedVideoIds <- fixture.enrichedVideoIds.get
+
+      _ <- IO.delay {
+        result.videoCountOfSnapshotsUpdated mustBe 0
+        enrichedVideoIds mustBe empty
+      }
     } yield (): Unit
   }
 

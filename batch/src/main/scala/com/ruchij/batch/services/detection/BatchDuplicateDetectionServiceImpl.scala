@@ -174,12 +174,20 @@ class BatchDuplicateDetectionServiceImpl[F[_]: Sync: Clock, G[_]: Monad](
     detect
       .map(_.values.flatten)
       .flatMap {
-        _.toList.traverse_(handleDuplicateVideoSet)
+        _.toList.traverse_ { duplicateVideoSet =>
+          // A set that fails is detected again in the next run, and must not stop the others from being handled
+          handleDuplicateVideoSet(duplicateVideoSet).handleErrorWith { throwable =>
+            logger.error[F](s"Unable to save duplicate videos ${duplicateVideoSet.mkString(", ")}", throwable)
+          }
+        }
       }
       // Every group, not only the ones detected now, so that groups left for review are checked again
       .productR(transaction(duplicateVideoDao.duplicateGroupIds))
       .flatMap(_.toList.traverse_(deleteSmallerDuplicates))
 
+  /** Puts the videos in the group named after the smallest video ID. A video can only be in one group, so the ones that
+    * are in another group are moved, which happens when a new video links groups that were separate until now.
+    */
   private def handleDuplicateVideoSet(duplicateVideoSet: Set[String]): F[Unit] =
     for {
       groupId <- duplicateVideoSet.toSeq.sorted.headOption
@@ -191,19 +199,16 @@ class BatchDuplicateDetectionServiceImpl[F[_]: Sync: Clock, G[_]: Monad](
       addedDuplicateVideos <- transaction {
         duplicateVideoDao
           .findByDuplicateGroupId(groupId)
-          .flatTap { existingVideosForGroup =>
-            if (existingVideosForGroup.isEmpty) {
-              duplicateVideoSet.toSeq.traverse(duplicateVideoDao.delete).void
-            } else {
-              Applicative[G].unit
-            }
-          }
           .flatMap { existingVideosForGroup =>
             val existingVideoIdsForGroup = existingVideosForGroup.map(_.videoId).toSet
             val newDuplicateVideosToAdd =
               duplicateVideos.filter(duplicateVideo => !existingVideoIdsForGroup.contains(duplicateVideo.videoId))
 
-            newDuplicateVideosToAdd.toList.traverse(duplicateVideoDao.insert).as(newDuplicateVideosToAdd)
+            newDuplicateVideosToAdd.toList
+              .traverse { duplicateVideo =>
+                duplicateVideoDao.delete(duplicateVideo.videoId).productR(duplicateVideoDao.insert(duplicateVideo))
+              }
+              .as(newDuplicateVideosToAdd)
           }
       }
       _ <- logger.info[F](s"Added ${addedDuplicateVideos.size} duplicate videos for group $groupId")

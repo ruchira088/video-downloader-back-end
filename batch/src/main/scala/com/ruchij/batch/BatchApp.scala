@@ -260,6 +260,7 @@ object BatchApp extends IOApp {
           videoEnrichmentService = withTransaction("video-enrichment") {
             new VideoEnrichmentServiceImpl[F, ConnectionIO](
               videoSnapshotService,
+              repositoryService,
               DoobieSnapshotDao,
               DoobieFileResourceDao,
               batchServiceConfiguration.storageConfiguration

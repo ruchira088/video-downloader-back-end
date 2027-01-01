@@ -193,20 +193,42 @@ class SynchronizationServiceImpl[F[_]: Async: Clock, A, T[_]: MonadThrow](
           }
       }
 
+  /** An image folder that is missing, unreadable or empty is most likely an unmounted volume. Every snapshot would then
+    * look like it has lost its file, and retaking them all would orphan the files on the volume.
+    */
+  private val isImageFolderAvailable: F[Boolean] =
+    fileRepositoryService
+      .exists(storageConfiguration.imageFolder)
+      .flatMap(exists => if (exists) containsFile(storageConfiguration.imageFolder) else Applicative[F].pure(false))
+      .handleError(_ => false)
+
   private val scanForVideoWithoutSnapshots: F[SynchronizationResult] =
     logger
       .info[F](s"Scanning for videos without ${VideoEnrichmentService.SnapshotCount} snapshots")
-      .productR {
+      .productR(isImageFolderAvailable)
+      .flatTap { imageFolderAvailable =>
+        if (imageFolderAvailable) Applicative[F].unit
+        else
+          logger.warn[F](
+            s"Not checking for missing snapshot files, because ${storageConfiguration.imageFolder} is missing or empty"
+          )
+      }
+      .flatMap { imageFolderAvailable =>
         getAllVideos(0, 50)
           .evalMap { video =>
             // A video that fails is logged and skipped, so that it cannot abort the scan for the videos after it
             transaction { snapshotDao.findByVideo(video.videoMetadata.id, None) }
               .flatMap { snapshots =>
-                if (snapshots.size == VideoEnrichmentService.SnapshotCount)
-                  Applicative[F].pure(Option.empty[FileSyncResult])
+                if (snapshots.size != VideoEnrichmentService.SnapshotCount) Applicative[F].pure(false)
+                else if (imageFolderAvailable)
+                  snapshots.toList.forallM(snapshot => fileRepositoryService.exists(snapshot.fileResource.path))
+                else Applicative[F].pure(true)
+              }
+              .flatMap { hasAllSnapshots =>
+                if (hasAllSnapshots) Applicative[F].pure(Option.empty[FileSyncResult])
                 else
-                  transaction { snapshotDao.deleteByVideo(video.videoMetadata.id) }
-                    .productR(videoEnrichmentService.videoSnapshots(video))
+                  videoEnrichmentService
+                    .videoSnapshots(video)
                     .as(Option[FileSyncResult](VideoSnapshotsCreated(video)))
               }
               .recoverWith {

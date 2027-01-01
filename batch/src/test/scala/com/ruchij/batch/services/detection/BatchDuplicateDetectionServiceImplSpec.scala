@@ -561,6 +561,31 @@ class BatchDuplicateDetectionServiceImplSpec extends AnyFlatSpec with Matchers {
     }
   }
 
+  it should "carry on with the other duplicate sets when saving one fails" in runIO {
+    val durations = Map((5 minutes) -> Seq("v1", "v2"), (6 minutes) -> Seq("v3", "v4"))
+    val hashDao = new StubVideoPerceptualHashDao(
+      durations = durations.keySet,
+      videoIdsByDuration = durations,
+      hashesByDuration = durations.map { case (duration, videoIds) =>
+        duration -> videoIds.map(videoId =>
+          VideoPerceptualHash(videoId, timestamp, duration, BigInt(100L), 150 seconds)
+        )
+      }
+    )
+    val dupDao = new StubDuplicateVideoDao() {
+      override def insert(duplicateVideo: DuplicateVideo): IO[Int] =
+        if (duplicateVideo.duplicateGroupId == "v1") IO.raiseError(new IllegalStateException("Unable to insert"))
+        else super.insert(duplicateVideo)
+    }
+    val videoDao = new StubVideoDao(Seq("v3", "v4").map(video(_, 100, timestamp)))
+    val service =
+      createService(hashDao = hashDao, dupDao = dupDao, hashingService = new PathHashingService, videoDao = videoDao)
+
+    service.run.map { _ =>
+      dupDao.insertedVideos.map(_.videoId).toSet mustBe Set("v3", "v4")
+    }
+  }
+
   private def similarVideosHashDao(videoIds: String*): StubVideoPerceptualHashDao = {
     val hashes =
       videoIds.toList.map(videoId => VideoPerceptualHash(videoId, timestamp, 5 minutes, BigInt(100L), 150 seconds))

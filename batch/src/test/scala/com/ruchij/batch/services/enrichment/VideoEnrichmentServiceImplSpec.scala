@@ -8,6 +8,7 @@ import com.ruchij.core.daos.resource.FileResourceDao
 import com.ruchij.core.daos.resource.models.FileResource
 import com.ruchij.core.daos.snapshot.SnapshotDao
 import com.ruchij.core.daos.snapshot.models.Snapshot
+import com.ruchij.core.services.repository.InMemoryRepositoryService
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.test.data.CoreTestData
 import com.ruchij.core.types.RandomGenerator
@@ -17,6 +18,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import scala.collection.mutable
 import scala.concurrent.duration.*
 
@@ -91,7 +93,13 @@ class VideoEnrichmentServiceImplSpec extends AnyFlatSpec with Matchers {
     snapshotDao: SnapshotDao[IO] = new StubSnapshotDao(),
     fileResourceDao: FileResourceDao[IO] = new StubFileResourceDao()
   )(using uuidGenerator: RandomGenerator[IO, UUID]): VideoEnrichmentServiceImpl[IO, IO] = {
-    new VideoEnrichmentServiceImpl[IO, IO](videoSnapshotService, snapshotDao, fileResourceDao, storageConfiguration)
+    new VideoEnrichmentServiceImpl[IO, IO](
+      videoSnapshotService,
+      new InMemoryRepositoryService[IO](new ConcurrentHashMap()),
+      snapshotDao,
+      fileResourceDao,
+      storageConfiguration
+    )
   }
 
   "snapshotMediaType" should "return image/jpeg" in runIO {
