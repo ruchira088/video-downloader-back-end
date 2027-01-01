@@ -1,5 +1,8 @@
 package com.ruchij.api.services.passkey
 
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import cats.effect.{IO, Ref}
 import cats.implicits.*
 import cats.~>
@@ -30,11 +33,13 @@ import io.circe.Json
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 import org.scalatest.{Assertion, OptionValues}
+import org.slf4j.LoggerFactory
 
 import java.nio.charset.StandardCharsets
 import java.sql.SQLException
 import java.time.{Duration, Instant}
 import scala.concurrent.duration.DurationInt
+import scala.jdk.CollectionConverters.*
 
 class PasskeyServiceImplSpec extends AnyFlatSpec with Matchers with OptionValues with PostgresTestDatabase {
   private val RpId = "videos.ruchij.com"
@@ -305,6 +310,44 @@ class PasskeyServiceImplSpec extends AnyFlatSpec with Matchers with OptionValues
 
   it should "reject a malformed credential" in { rejectsSignIn((_, _) => Json.obj()) }
 
+  it should "reject a null credential" in { rejectsSignIn((_, _) => Json.Null) }
+
+  it should "reject a signature that is not one" in {
+    rejectsSignIn { (device, options) =>
+      device.signIn(options).deepMerge(Json.obj("response" -> Json.obj("signature" -> Json.fromString("AAAA"))))
+    }
+  }
+
+  it should "not let a client write its own log lines" in runTest { fixture =>
+    val logger = LoggerFactory.getLogger(classOf[PasskeyServiceImpl[IO, ConnectionIO]]).asInstanceOf[Logger]
+    val logged = new ListAppender[ILoggingEvent]
+    val credential =
+      Json.obj("type" -> Json.fromString("x\r\n2027-01-01 FAKE\u2028LOG\u0085LINE" + "x".repeat(10000)))
+
+    val attempts =
+      for {
+        secret <- fixture.session(ann)
+        ceremony <- fixture.passkeyService.startRegistration(ann, secret, None)
+        _ <- fixture.passkeyService.finishRegistration(ann, ceremony.ceremonyId, "Laptop", credential).error
+        _ <- fixture.rejectableSignIn(_ => credential).error
+      } yield ()
+
+    IO.delay {
+      logged.start()
+      logger.addAppender(logged)
+    } *> attempts.guarantee(IO.delay(logger.detachAppender(logged)).void).map { _ =>
+      val messages = logged.list.asScala.map(_.getFormattedMessage).toList
+
+      messages must have size 2
+      messages.foreach { message =>
+        message must include("FAKE")
+        message.exists(character => character.isControl || character == '\u2028') mustBe false
+        message.length must be < 1000
+      }
+      succeed
+    }
+  }
+
   it should "reject a passkey that was removed" in runTest { fixture =>
     val device = authenticator()
 
@@ -421,6 +464,8 @@ class PasskeyServiceImplSpec extends AnyFlatSpec with Matchers with OptionValues
   }
 
   it should "reject a malformed credential" in { rejectsRegistration((_, _) => Json.obj()) }
+
+  it should "reject a null credential" in { rejectsRegistration((_, _) => Json.Null) }
 
   it should "reject an invalid name without using up the ceremony" in runTest { fixture =>
     import fixture.passkeyService

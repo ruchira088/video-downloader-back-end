@@ -35,7 +35,6 @@ import com.yubico.webauthn.data.{
   UserIdentity,
   UserVerificationRequirement
 }
-import com.yubico.webauthn.exception.{AssertionFailedException, RegistrationFailedException}
 import com.yubico.webauthn.{
   AssertionRequest,
   FinishAssertionOptions,
@@ -86,9 +85,7 @@ class PasskeyServiceImpl[F[_]: Sync: Clock: RandomGenerator.Of[UUID], G[_]: Mona
       ceremony <- OptionT(loginCeremonyStore.take(LoginCeremonyKey(ceremonyId)))
         .getOrElseF(rejectLogin("Unknown, expired or used ceremony"))
       request <- Sync[F].delay(AssertionRequest.fromJson(ceremony.request))
-      response <- Sync[F]
-        .delay(PublicKeyCredential.parseAssertionResponseJson(credential.noSpaces))
-        .handleErrorWith(throwable => rejectLogin(s"Malformed credential: ${throwable.getMessage}"))
+      response <- parseResponse(PublicKeyCredential.parseAssertionResponseJson(credential.noSpaces))(rejectLogin)
       credentialId = response.getId.getBase64Url
 
       (passkey, user, credentials) <- OptionT {
@@ -106,7 +103,8 @@ class PasskeyServiceImpl[F[_]: Sync: Clock: RandomGenerator.Of[UUID], G[_]: Mona
             FinishAssertionOptions.builder().request(request).response(response).build()
           }
         }
-        .recoverWith { case exception: AssertionFailedException => rejectLogin(exception.getMessage) }
+        // Also fails with other exceptions, e.g. for a malformed signature. No query runs here, so none of them is ours
+        .handleErrorWith(throwable => rejectLogin(throwable.getMessage))
       _ <- if (result.isSuccess) Applicative[F].unit else rejectLogin("The assertion was not successful")
 
       timestamp <- Clock[F].timestamp
@@ -167,9 +165,8 @@ class PasskeyServiceImpl[F[_]: Sync: Clock: RandomGenerator.Of[UUID], G[_]: Mona
         .filter(_.userId == user.id)
         .getOrElseF(invalid("This request has expired. Try again."))
       request <- Sync[F].delay(PublicKeyCredentialCreationOptions.fromJson(ceremony.request))
-      response <- Sync[F]
-        .delay(PublicKeyCredential.parseRegistrationResponseJson(credential.noSpaces))
-        .handleErrorWith(throwable => rejectRegistration(s"Malformed credential: ${throwable.getMessage}"))
+      response <-
+        parseResponse(PublicKeyCredential.parseRegistrationResponseJson(credential.noSpaces))(rejectRegistration)
       credentialId = response.getId.getBase64Url
 
       existing <- transaction(passkeyDao.findByCredentialId(credentialId))
@@ -181,7 +178,7 @@ class PasskeyServiceImpl[F[_]: Sync: Clock: RandomGenerator.Of[UUID], G[_]: Mona
             FinishRegistrationOptions.builder().request(request).response(response).build()
           }
         }
-        .recoverWith { case exception: RegistrationFailedException => rejectRegistration(exception.getMessage) }
+        .handleErrorWith(throwable => rejectRegistration(throwable.getMessage))
 
       flags = backupFlags(response.getResponse)
       timestamp <- Clock[F].timestamp
@@ -265,13 +262,19 @@ class PasskeyServiceImpl[F[_]: Sync: Clock: RandomGenerator.Of[UUID], G[_]: Mona
 
   private def invalid[A](message: String): F[A] = ApplicativeThrow[F].raiseError(ValidationException(message))
 
+  private def parseResponse[A](parse: => A)(reject: String => F[A]): F[A] =
+    Sync[F]
+      .delay(Option(parse)) // The library parses a JSON null as null
+      .handleErrorWith(throwable => reject(throwable.getMessage).map(Option.apply))
+      .flatMap(_.fold(reject("The credential is null"))(Applicative[F].pure))
+
   // The client only learns that it was rejected, and the reason is logged
   private def rejectLogin[A](reason: String): F[A] =
-    logger.warn[F](s"Rejected a passkey login: $reason") *>
+    logger.warn[F](s"Rejected a passkey login: ${singleLine(reason)}") *>
       ApplicativeThrow[F].raiseError(AuthenticationException("Unable to sign in with this passkey"))
 
   private def rejectRegistration[A](reason: String): F[A] =
-    logger.warn[F](s"Rejected a new passkey: $reason") *> invalid("Unable to add this passkey")
+    logger.warn[F](s"Rejected a new passkey: ${singleLine(reason)}") *> invalid("Unable to add this passkey")
 }
 
 object PasskeyServiceImpl {
@@ -286,6 +289,12 @@ object PasskeyServiceImpl {
 
   private val AlreadyAdded: ResourceConflictException =
     ResourceConflictException("This passkey has already been added")
+
+  private val MaxLoggedReasonLength = 500
+
+  // The library's messages quote the client's input, which could otherwise add lines of its own to the log
+  private def singleLine(reason: String): String =
+    String.valueOf(reason).take(MaxLoggedReasonLength).replaceAll("[\\p{Cc}\\p{Zl}\\p{Zp}]+", " ")
 
   private final case class BackupFlags(eligible: Boolean, backedUp: Boolean)
 
