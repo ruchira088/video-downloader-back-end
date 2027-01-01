@@ -455,7 +455,7 @@ class VideoServiceImplSpec extends AnyFlatSpec with Matchers {
     }
   }
 
-  "queueIncorrectlyCompletedVideos" should "requeue small videos found in search" in runIO {
+  "queueIncorrectlyCompletedVideos" should "requeue small remote videos and preserve small local imports" in runIO {
     given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
 
     val smallFileResource = sampleFileResource.copy(size = 500 * 1024L) // 500KB - under 1MB threshold
@@ -464,7 +464,11 @@ class VideoServiceImplSpec extends AnyFlatSpec with Matchers {
 
     val deletedPaths = mutable.ListBuffer.empty[String]
 
-    val videoDao = new StubVideoDao(searchResult = Seq(smallVideo), findByIdResult = (_, _) => None)
+    val local = smallVideo.copy(
+      videoMetadata = smallVideoMetadata.copy(id = "local-clip", videoSite = VideoSite.Local),
+      fileResource = smallFileResource.copy(id = "local-clip", path = "/videos/local-clip.mp4")
+    )
+    val videoDao = new StubVideoDao(searchResult = Seq(local, smallVideo), findByIdResult = (_, _) => None)
     val schedulingDao = new StubSchedulingDao()
 
     val snapshotDao = new StubSnapshotDao(findByVideoResult = Seq(sampleSnapshot))

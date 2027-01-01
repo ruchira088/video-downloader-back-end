@@ -96,7 +96,7 @@ class DoobieWorkerDao(schedulingDao: SchedulingDao[ConnectionIO]) extends Worker
     sql"""
         UPDATE scheduled_video
             SET status = ${SchedulingStatus.Active}, last_updated_at = $timestamp
-            WHERE video_metadata_id = $scheduledVideoId AND status != ${SchedulingStatus.Active}
+            WHERE video_metadata_id = $scheduledVideoId AND status = ${SchedulingStatus.Acquired}
       """.update.run.one
       .productR {
         sql"""

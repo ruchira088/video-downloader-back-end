@@ -298,7 +298,7 @@ class SynchronizationServiceImpl[F[_]: Async: Clock, A, T[_]: MonadThrow](
             OptionT(fileSyncDao.findByPath(videoPath))
               .flatMap { fileSync =>
                 if (
-                  fileSync.syncedAt.isEmpty && fileSync.lockedAt.isBefore(
+                  fileSync.syncedAt.isDefined || fileSync.lockedAt.isBefore(
                     startTimestamp.minus(java.time.Duration.ofMinutes(1))
                   )
                 )
@@ -393,9 +393,23 @@ class SynchronizationServiceImpl[F[_]: Async: Clock, A, T[_]: MonadThrow](
     Clock[F].timestamp
       .flatMap { timestamp =>
         transaction {
-          fileResourceDao
-            .insert(video.videoMetadata.thumbnail)
-            .productR(videoMetadataDao.insert(video.videoMetadata))
+          // A missing file removes the video but leaves its metadata. The regenerated
+          // thumbnail uses the same path, so retain its resource ID when restoring it.
+          videoMetadataDao
+            .findById(video.id)
+            .flatMap {
+              case Some(existing) =>
+                fileResourceDao
+                  .update(existing.thumbnail.id, video.videoMetadata.thumbnail.size)
+                  .productR(
+                    videoMetadataDao
+                      .update(video.id, None, Some(video.fileResource.size), Some(video.videoMetadata.duration))
+                  )
+              case None =>
+                fileResourceDao
+                  .insert(video.videoMetadata.thumbnail)
+                  .productR(videoMetadataDao.insert(video.videoMetadata))
+            }
             .productR {
               schedulingDao.insert {
                 ScheduledVideoDownload(

@@ -157,6 +157,7 @@ class SchedulerIntegrationSpec extends AnyFlatSpec with Matchers with OptionValu
         timestamp <- Clock[IO].timestamp
         _ <- transactor(workerDao.reserveWorker(idleWorker.get.id, "test-owner", timestamp))
 
+        _ <- transactor(DoobieSchedulingDao.acquireTask(timestamp))
         // Assign task to worker
         assigned <- transactor(
           workerDao.assignTask(idleWorker.get.id, scheduledVideo.videoMetadata.id, "test-owner", timestamp)

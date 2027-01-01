@@ -96,6 +96,9 @@ object DoobieSchedulingDao extends SchedulingDao[ConnectionIO] {
         UPDATE scheduled_video
           SET
             status = $status,
+            completed_at = CASE WHEN $status = ${SchedulingStatus.Queued} THEN NULL ELSE completed_at END,
+            downloaded_bytes = CASE WHEN status = ${SchedulingStatus.Completed} AND $status = ${SchedulingStatus.Queued}
+              THEN 0 ELSE downloaded_bytes END,
             last_updated_at = $timestamp,
             error_id = NULL,
             retry_count = CASE WHEN status = ${SchedulingStatus.Error} THEN 0 ELSE retry_count END,
@@ -326,7 +329,11 @@ object DoobieSchedulingDao extends SchedulingDao[ConnectionIO] {
   private def timedOutCondition(timeout: FiniteDuration, timestamp: Instant): Fragment =
     fr"""
       completed_at IS NULL
-        AND status IN (${SchedulingStatus.Active}, ${SchedulingStatus.Acquired})
+        AND (status IN (${SchedulingStatus.Active}, ${SchedulingStatus.Acquired})
+          OR (status = ${SchedulingStatus.Downloaded} AND NOT EXISTS (
+            SELECT 1 FROM worker WHERE worker.scheduled_video_id = scheduled_video.video_metadata_id
+              AND worker.heart_beat_at >= ${timestamp.minusMillis(timeout.toMillis)}
+          )))
         AND last_updated_at < ${timestamp.minusMillis(timeout.toMillis)}
     """
 

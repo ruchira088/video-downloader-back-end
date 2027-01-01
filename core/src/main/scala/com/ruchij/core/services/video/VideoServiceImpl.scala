@@ -13,6 +13,7 @@ import com.ruchij.core.daos.snapshot.models.Snapshot
 import com.ruchij.core.daos.title.VideoTitleDao
 import com.ruchij.core.daos.video.VideoDao
 import com.ruchij.core.daos.video.models.Video
+import com.ruchij.core.daos.videometadata.models.VideoSite
 import com.ruchij.core.daos.videowatchhistory.VideoWatchHistoryDao
 import com.ruchij.core.exceptions.ResourceNotFoundException
 import com.ruchij.core.services.models.Order
@@ -68,7 +69,7 @@ class VideoServiceImpl[F[_]: Monad: Clock, G[_]: MonadThrow](
         .as(video)
     }
 
-  override val queueIncorrectlyCompletedVideos: F[Seq[Video]] =
+  private def redownloadCandidates(page: Int, remaining: Int): F[Seq[Video]] =
     transaction {
       videoDao.search(
         None,
@@ -76,7 +77,7 @@ class VideoServiceImpl[F[_]: Monad: Clock, G[_]: MonadThrow](
         RangeValue.all,
         // 0 - 1MB
         RangeValue(None, Some(1 * 1024 * 1024)),
-        0,
+        page,
         100,
         SortBy.Date,
         Order.Descending,
@@ -84,6 +85,14 @@ class VideoServiceImpl[F[_]: Monad: Clock, G[_]: MonadThrow](
         None
       )
     }.flatMap { videos =>
+      // Local imports have no remote source. Skip them before applying the batch limit.
+      val remote = videos.filterNot(_.videoMetadata.videoSite == VideoSite.Local).take(remaining)
+      if (videos.size < 100 || remote.size == remaining) Applicative[F].pure(remote)
+      else redownloadCandidates(page + 1, remaining - remote.size).map(remote ++ _)
+    }
+
+  override val queueIncorrectlyCompletedVideos: F[Seq[Video]] =
+    redownloadCandidates(0, 100).flatMap { videos =>
       videos.traverse { video =>
         Clock[F].timestamp
           .flatMap { timestamp =>

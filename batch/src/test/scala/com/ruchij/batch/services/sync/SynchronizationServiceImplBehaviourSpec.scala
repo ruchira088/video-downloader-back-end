@@ -688,7 +688,8 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
     override def deleteById(id: String): IO[Int] =
       fileResources.modify(values => (values - id, if (values.contains(id)) 1 else 0))
 
-    override def update(id: String, size: Long): IO[Int] = notImplemented
+    override def update(id: String, size: Long): IO[Int] =
+      fileResources.update(_.updatedWith(id)(_.map(_.copy(size = size)))).as(1)
 
     override def getById(id: String): IO[Option[FileResource]] = notImplemented
   }
@@ -702,9 +703,16 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
       title: Option[String],
       size: Option[Long],
       maybeDuration: Option[FiniteDuration]
-    ): IO[Int] = notImplemented
+    ): IO[Int] = videoMetadata
+      .update(
+        _.updatedWith(videoMetadataId)(
+          _.map(m => m.copy(size = size.getOrElse(m.size), duration = maybeDuration.getOrElse(m.duration)))
+        )
+      )
+      .as(1)
 
-    override def findById(videoMetadataId: String): IO[Option[VideoMetadata]] = notImplemented
+    override def findById(videoMetadataId: String): IO[Option[VideoMetadata]] =
+      videoMetadata.get.map(_.get(videoMetadataId))
 
     override def isThumbnailFileResource(thumbnailId: String): IO[Boolean] = notImplemented
 
@@ -896,6 +904,8 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
     deletedVideoIds: Ref[IO, List[(String, Boolean)]],
     failingDeletionVideoIds: Ref[IO, Set[String]]
   ) extends BatchVideoService[IO] {
+    override def saveDownload(file: com.ruchij.core.daos.resource.models.FileResource): IO[Video] =
+      insert(file.id, file.id)
     override def insert(videoMetadataKey: String, fileResourceKey: String): IO[Video] =
       for {
         maybeMetadata <- videoMetadata.get.map(_.get(videoMetadataKey))
@@ -978,4 +988,22 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
 
   private def notImplemented[A]: IO[A] =
     IO.raiseError(new NotImplementedError("This method is not used by SynchronizationServiceImpl"))
+
+  "syncVideo" should "restore an imported path even when its completed sync and metadata remain" in runIO {
+    val path = "/videos/restored.mp4"
+    for {
+      fixture <- TestFixture.create(files = List(path))
+      _ <- fixture.synchronizationService.sync
+      _ <- fixture.videos.set(Map.empty)
+      _ <- fixture.scheduledVideoDownloads.set(Map.empty)
+      _ <- fixture.fileResources.update(_.filterNot(_._2.path == path))
+      result <- fixture.synchronizationService.sync
+      again <- fixture.synchronizationService.sync
+      _ <- IO {
+        result.syncedVideos mustBe 1
+        again.syncedVideos mustBe 0
+      }
+    } yield ()
+  }
+
 }

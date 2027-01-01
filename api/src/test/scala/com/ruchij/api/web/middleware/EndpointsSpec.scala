@@ -22,7 +22,7 @@ class EndpointsSpec extends AnyFlatSpec with Matchers {
     }
   }
 
-  it should "know every endpoint in openapi.yaml" in {
+  private lazy val contract = {
     val openApi =
       Iterator
         .iterate(Path.of("").toAbsolutePath)(_.getParent)
@@ -31,8 +31,30 @@ class EndpointsSpec extends AnyFlatSpec with Matchers {
         .find(Files.exists(_))
         .getOrElse(fail("Unable to find openapi.yaml"))
 
+    Files.readAllLines(openApi).asScala.toList
+  }
+
+  it should "document the supported query names and paging defaults" in {
+    val parameters = contract
+      .sliding(2)
+      .collect { case List(s"        - name: $name", "          in: query") =>
+        name
+      }
+      .toSet
+    parameters must contain allOf ("search-term", "page-number", "page-size", "sort-by", "delete-video-file")
+    parameters.intersect(Set("term", "searchTerm", "pageNumber", "pageSize", "sortBy", "deleteVideoFile")) mustBe empty
+    val defaults = contract
+      .sliding(5)
+      .collect { case List("        - name: page-size", _, _, _, default) =>
+        default.trim
+      }
+      .toList
+    defaults.distinct mustBe List("default: 25")
+  }
+
+  it should "know every endpoint in openapi.yaml" in {
     val documentedPaths =
-      Files.readAllLines(openApi).asScala.toList.collect { case s"  /$path:" => s"/$path" }
+      contract.collect { case s"  /$path:" => s"/$path" }
 
     documentedPaths must not be empty
     documentedPaths.filter(path => Endpoints.of(Uri.Path.unsafeFromString(path)) != path) mustBe empty

@@ -201,7 +201,7 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
     val worker = Worker("worker-01", WorkerStatus.Available, None, None, None, None)
 
     for {
-      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp))
+      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp, SchedulingStatus.Acquired))
       _ <- fixture.transaction(fixture.workerDao.insert(worker))
       _ <- fixture.transaction(fixture.workerDao.reserveWorker("worker-01", "owner-1", fixture.timestamp))
 
@@ -239,7 +239,7 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
 
   it should "not release a worker that has been claimed by another owner" in runTest { fixture =>
     for {
-      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp))
+      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp, SchedulingStatus.Acquired))
       _ <- fixture.transaction(
         fixture.workerDao.insert(Worker("worker-01", WorkerStatus.Available, None, None, None, None))
       )
@@ -434,7 +434,7 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
 
   it should "only resume paused workers, leaving the workers claimed since then alone" in runTest { fixture =>
     for {
-      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp))
+      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp, SchedulingStatus.Acquired))
       _ <- fixture.transaction(
         fixture.workerDao.insert(Worker("worker-01", WorkerStatus.Available, None, None, None, None))
       )
@@ -463,7 +463,7 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
 
   "clearScheduledVideoDownload" should "clear scheduled video from worker" in runTest { fixture =>
     for {
-      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp))
+      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp, SchedulingStatus.Acquired))
 
       worker = Worker("worker-01", WorkerStatus.Available, None, None, None, None)
       _ <- fixture.transaction(fixture.workerDao.insert(worker))
@@ -493,7 +493,7 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
 
   "getById with scheduled video" should "retrieve worker with scheduled video download" in runTest { fixture =>
     for {
-      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp))
+      _ <- fixture.transaction(insertScheduledVideo("video-1", fixture.timestamp, SchedulingStatus.Acquired))
 
       worker = Worker("worker-01", WorkerStatus.Available, None, None, None, None)
       _ <- fixture.transaction(fixture.workerDao.insert(worker))
@@ -509,4 +509,54 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
       }
     } yield ()
   }
+
+  "Assignment" should "respect a pause after acquisition" in runTest { f =>
+    val t = f.timestamp
+    val w = Worker("worker-01", WorkerStatus.Available, None, None, None, None)
+    for {
+      _ <- f.transaction(f.workerDao.insert(w))
+      _ <- f.transaction(f.workerDao.reserveWorker(w.id, "owner", t))
+      _ <- f.transaction(insertScheduledVideo("v", t))
+      _ <- f.transaction(f.schedulingDao.acquireTask(t.plusSeconds(1)))
+      paused <- f.transaction(
+        f.schedulingDao.transitionSchedulingStatusById(
+          "v",
+          cats.data.NonEmptyList.one(SchedulingStatus.Acquired),
+          SchedulingStatus.Paused,
+          t.plusSeconds(2),
+          None
+        )
+      )
+      _ <- IO { paused.value.status mustBe SchedulingStatus.Paused }
+      assignment <- f.transaction(f.workerDao.assignTask(w.id, "v", "owner", t.plusSeconds(3))).attempt
+      _ <- IO { assignment.isLeft mustBe true }
+      result <- f.transaction(f.schedulingDao.getById("v", None))
+      _ <- IO { result.value.status mustBe SchedulingStatus.Paused }
+    } yield ()
+  }
+
+  "Recovery" should "pick up a download abandoned before video insertion" in runTest { f =>
+    for {
+      _ <- f.transaction(insertScheduledVideo("v", f.timestamp, SchedulingStatus.Downloaded))
+      _ <- f.transaction(f.schedulingDao.updateTimedOutTasks(2.minutes, f.timestamp.plusSeconds(3600)))
+      result <- f.transaction(f.schedulingDao.getById("v", None))
+      _ <- IO { result.value.status mustBe SchedulingStatus.Stale }
+    } yield ()
+  }
+
+  it should "leave a downloaded task alone while its worker is still processing it" in runTest { f =>
+    val now = f.timestamp
+    val worker = Worker("worker-01", WorkerStatus.Available, None, None, None, None)
+    for {
+      _ <- f.transaction(insertScheduledVideo("v", now, SchedulingStatus.Acquired))
+      _ <- f.transaction(f.workerDao.insert(worker))
+      _ <- f.transaction(f.workerDao.reserveWorker(worker.id, "owner", now))
+      _ <- f.transaction(f.workerDao.assignTask(worker.id, "v", "owner", now))
+      _ <- f.transaction(f.schedulingDao.updateSchedulingStatusById("v", SchedulingStatus.Downloaded, now))
+      _ <- f.transaction(f.workerDao.updateHeartBeat(worker.id, "owner", now.plusSeconds(170)))
+      stale <- f.transaction(f.schedulingDao.updateTimedOutTasks(2.minutes, now.plusSeconds(180)))
+      _ <- IO { stale mustBe empty }
+    } yield ()
+  }
+
 }

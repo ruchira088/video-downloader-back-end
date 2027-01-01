@@ -1109,4 +1109,16 @@ abstract class DoobieSchedulingDaoSpec extends AnyFlatSpec with Matchers with Op
     } yield (): Unit
   }
 
+  it should "allow a requeued completed download to finish again" in runTest { (task, tx) =>
+    val id = task.videoMetadata.id
+    val t = task.scheduledAt
+    for {
+      _ <- tx(DoobieSchedulingDao.markScheduledVideoDownloadAsComplete(id, t))
+      queued <- tx(DoobieSchedulingDao.updateSchedulingStatusById(id, SchedulingStatus.Queued, t.plusSeconds(1)))
+      _ <- IO { queued.value.completedAt mustBe None }
+      completed <- tx(DoobieSchedulingDao.markScheduledVideoDownloadAsComplete(id, t.plusSeconds(2)))
+      _ <- IO { completed.value.status mustBe SchedulingStatus.Completed }
+    } yield ()
+  }
+
 }

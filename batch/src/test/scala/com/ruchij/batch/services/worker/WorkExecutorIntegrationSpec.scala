@@ -795,4 +795,39 @@ class WorkExecutorIntegrationSpec extends AnyFlatSpec with MockFactory with Matc
       } yield ()
     }
   }
+
+  "saveDownload" should "roll back failed saves, recover legacy file rows and tolerate replay" in runIO {
+    import com.ruchij.batch.services.video.BatchVideoServiceImpl
+    import com.ruchij.core.daos.video.DoobieVideoDao
+    import com.ruchij.core.services.video.VideoService
+    new ContainerBatchResourcesProvider[IO].transactor.use { tx =>
+      given (ConnectionIO ~> IO) = tx
+      val service = new BatchVideoServiceImpl[IO, ConnectionIO](
+        stub[VideoService[IO, ConnectionIO]],
+        DoobieVideoDao,
+        DoobieVideoMetadataDao,
+        DoobieFileResourceDao
+      )
+      for {
+        task <- DataGenerators.scheduledVideoDownload[IO].generate
+        file = FileResource(task.videoMetadata.id, timestamp, "/videos/retry.mp4", MediaType.video.mp4, 1234)
+        // Without metadata, the video insert fails after the resource insert.
+        failed <- service.saveDownload(file).attempt
+        afterFailure <- tx(DoobieFileResourceDao.getById(file.id))
+        _ <- IO {
+          failed.isLeft mustBe true
+          afterFailure mustBe None
+        }
+        _ <- tx(insertScheduledVideo(task))
+        _ <- tx(DoobieFileResourceDao.insert(file.copy(size = 12)))
+        saved <- service.saveDownload(file)
+        replay <- service.saveDownload(file)
+        _ <- IO {
+          saved.fileResource mustBe file
+          replay mustBe saved
+        }
+      } yield ()
+    }
+  }
+
 }

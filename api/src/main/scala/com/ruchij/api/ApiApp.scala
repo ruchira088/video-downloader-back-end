@@ -409,7 +409,7 @@ object ApiApp extends IOApp {
         )
       }
 
-      _ <- Resource.eval(backgroundService.run)
+      _ <- Resource.make(backgroundService.run)(_.cancel)
 
       // Part of the app's resource, so releasing it stops fallback sync before the AWS clients it uses are closed
       _ <- fallbackSyncResources.traverse_ { resources =>

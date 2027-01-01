@@ -81,6 +81,8 @@ object BatchStubs {
   }
 
   class StubBatchVideoService(video: Video) extends BatchVideoService[IO] {
+    override def saveDownload(file: com.ruchij.core.daos.resource.models.FileResource): IO[Video] =
+      insert(file.id, file.id)
     override def insert(videoMetadataKey: String, fileResourceKey: String): IO[Video] = IO.pure(video)
 
     override def incrementWatchTime(videoId: String, duration: FiniteDuration): IO[FiniteDuration] = IO.pure(duration)

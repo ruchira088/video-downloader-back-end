@@ -191,6 +191,8 @@ class BatchDuplicateDetectionServiceImplSpec extends AnyFlatSpec with Matchers {
       if (failingVideoIds.contains(videoId)) IO.raiseError(new IllegalStateException(s"Unable to delete $videoId"))
       else IO.delay(deletions += (videoId -> deleteVideoFile)) *> IO.pure(video(videoId, 0, timestamp))
 
+    override def saveDownload(file: com.ruchij.core.daos.resource.models.FileResource): IO[Video] =
+      insert(file.id, file.id)
     override def insert(videoMetadataKey: String, fileResourceKey: String): IO[Video] = notImplemented
     override def incrementWatchTime(videoId: String, duration: FiniteDuration): IO[FiniteDuration] = notImplemented
     override def fetchByVideoFileResourceId(videoFileResourceId: String): IO[Video] = notImplemented

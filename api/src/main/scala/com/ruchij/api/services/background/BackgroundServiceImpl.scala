@@ -7,6 +7,7 @@ import com.ruchij.api.services.health.models.messaging.HealthCheckMessage
 import com.ruchij.api.services.scheduling.ApiSchedulingService
 import com.ruchij.api.services.scheduling.models.ScheduledVideoDeletion
 import com.ruchij.core.daos.scheduling.models.ScheduledVideoDownload
+import com.ruchij.core.exceptions.ResourceNotFoundException
 import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.Subscriber
 import com.ruchij.core.services.scheduling.models.DownloadProgress
@@ -59,27 +60,35 @@ class BackgroundServiceImpl[F[_]: Async](
     publishToTopic(scheduledVideoDeletionsSubscriber, scheduledVideoDeletionsTopic)
 
   private def publishToTopic[A: ClassTag](subscriber: Subscriber[F, A], topic: Topic[F, A]): Stream[F, Unit] =
-    subscriber
-      .subscribe(subscriberGroupId)
-      .evalTap { ca =>
-        topic.publish1(subscriber.extractValue(ca))
-      }
-      .groupWithin(20, 5 seconds)
-      .evalMap { chunk =>
-        subscriber
-          .commit(chunk)
-          .productR {
-            Sync[F]
-              .delay(classTag[A].runtimeClass.getSimpleName)
-              .flatMap { className =>
-                logger.debug[F] {
-                  s"${className}Subscriber(groupId=$subscriberGroupId) committed ${chunk.size} messages"
+    restart {
+      subscriber
+        .subscribe(subscriberGroupId)
+        .evalTap { ca =>
+          topic.publish1(subscriber.extractValue(ca))
+        }
+        .groupWithin(20, 5 seconds)
+        .evalMap { chunk =>
+          subscriber
+            .commit(chunk)
+            .productR {
+              Sync[F]
+                .delay(classTag[A].runtimeClass.getSimpleName)
+                .flatMap { className =>
+                  logger.debug[F] {
+                    s"${className}Subscriber(groupId=$subscriberGroupId) committed ${chunk.size} messages"
+                  }
                 }
-              }
-          }
-      }
+            }
+        }
+    }
 
-  private val updateScheduledVideoDownloads: Stream[F, ScheduledVideoDownload] =
+  private def restart(stream: Stream[F, Unit]): Stream[F, Unit] =
+    stream.handleErrorWith { error =>
+      Stream.exec(logger.error[F]("Subscription failed, retrying in 5 seconds", error)) ++
+        restart(stream).delayBy(5.seconds)
+    }
+
+  private val updateScheduledVideoDownloads: Stream[F, Unit] =
     downloadProgress
       .groupWithin(Int.MaxValue, 5 seconds)
       .evalMap {
@@ -89,12 +98,13 @@ class BackgroundServiceImpl[F[_]: Async](
           .mapValues(_.maxByOption(_.bytes))
           .collect { case (_, Some(videoDownloadProgress)) => videoDownloadProgress }
           .toList
-          .traverse { case DownloadProgress(videoId, timestamp, bytes) =>
-            apiSchedulingService.updateDownloadProgress(videoId, timestamp, bytes)
+          .traverse_ { case DownloadProgress(videoId, timestamp, bytes) =>
+            apiSchedulingService.updateDownloadProgress(videoId, timestamp, bytes).void.handleErrorWith {
+              case _: ResourceNotFoundException =>
+                logger.debug[F](s"Ignoring late progress for deleted download $videoId")
+              case error => logger.error[F](s"Unable to update progress for $videoId", error)
+            }
           }
-      }
-      .flatMap { scheduledVideoDownloads =>
-        Stream.emits[F, ScheduledVideoDownload](scheduledVideoDownloads)
       }
 
   override val run: F[Fiber[F, Throwable, Unit]] =

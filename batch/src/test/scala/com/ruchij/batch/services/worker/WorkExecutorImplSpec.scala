@@ -125,10 +125,11 @@ class WorkExecutorImplSpec extends AnyFlatSpec with Matchers {
     workerDao: WorkerDao[IO],
     videoEnrichmentService: VideoEnrichmentService[IO] = new StubVideoEnrichmentService(timestamp),
     videoMetadataDao: VideoMetadataDao[IO] = new NoOpVideoMetadataDao,
-    youTubeVideoDownloader: StubYouTubeVideoDownloader = new StubYouTubeVideoDownloader()
+    youTubeVideoDownloader: StubYouTubeVideoDownloader = new StubYouTubeVideoDownloader(),
+    fileResourceDao: FileResourceDao[IO] = new NoOpFileResourceDao
   ): WorkExecutorImpl[IO, IO] =
     new WorkExecutorImpl[IO, IO](
-      new NoOpFileResourceDao,
+      fileResourceDao,
       workerDao,
       videoMetadataDao,
       new StubRepositoryService(fileSize = Some(5_000), fileType = Some(MediaType.video.mp4)),
@@ -429,4 +430,25 @@ class WorkExecutorImplSpec extends AnyFlatSpec with Matchers {
       completedIds mustBe empty
     }
   }
+
+  "execute" should "finish a previously saved video without downloading it again" in runIO {
+    for {
+      scheduling <- StubBatchSchedulingService.create(scheduledVideoDownload)
+      beats <- Ref.of[IO, List[(String, Instant)]](List.empty)
+      executor = createWorkExecutor(
+        Stream.raiseError[IO](new IllegalStateException("Unexpected redownload")),
+        scheduling,
+        new RecordingWorkerDao(beats),
+        fileResourceDao = new NoOpFileResourceDao {
+          override def getById(id: String): IO[Option[FileResource]] = IO.pure(Some(video.fileResource))
+        }
+      )
+      result <- executor.execute(scheduledVideoDownload, worker, Stream.empty, 0)
+      completed <- scheduling.completedIds.get
+    } yield {
+      result mustBe video
+      completed mustBe List(video.id)
+    }
+  }
+
 }

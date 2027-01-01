@@ -241,31 +241,31 @@ paths:
       security:
         - cookieAuth: []
       parameters:
-        - name: term
+        - name: search-term
           in: query
           schema:
             type: string
           description: Search term
-        - name: pageNumber
+        - name: page-number
           in: query
           schema:
             type: integer
             default: 0
-        - name: pageSize
+        - name: page-size
           in: query
           schema:
             type: integer
-            default: 10
-        - name: sortBy
+            default: 25
+        - name: sort-by
           in: query
           schema:
             type: string
-            enum: [date, duration, size, title]
+            enum: [date, duration, size, title, watch-time, random]
         - name: order
           in: query
           schema:
             type: string
-            enum: [ascending, descending]
+            enum: [asc, desc]
       responses:
         '200':
           description: Search results
@@ -299,16 +299,16 @@ paths:
       security:
         - cookieAuth: []
       parameters:
-        - name: pageNumber
+        - name: page-number
           in: query
           schema:
             type: integer
             default: 0
-        - name: pageSize
+        - name: page-size
           in: query
           schema:
             type: integer
-            default: 10
+            default: 25
       responses:
         '200':
           description: Watch history retrieved successfully
@@ -415,7 +415,7 @@ paths:
           required: true
           schema:
             type: string
-        - name: deleteVideoFile
+        - name: delete-video-file
           in: query
           schema:
             type: boolean
@@ -504,12 +504,12 @@ paths:
       security:
         - cookieAuth: []
       parameters:
-        - name: pageNumber
+        - name: page-number
           in: query
           schema:
             type: integer
             default: 0
-        - name: pageSize
+        - name: page-size
           in: query
           schema:
             type: integer
@@ -576,7 +576,7 @@ paths:
       security:
         - cookieAuth: []
       parameters:
-        - name: term
+        - name: search-term
           in: query
           schema:
             type: string
@@ -586,17 +586,17 @@ paths:
             type: array
             items:
               type: string
-              enum: [Queued, Active, Downloaded, Completed, Stale, Failed, Paused]
-        - name: pageNumber
+              enum: [Queued, Acquired, Active, Downloaded, Completed, Stale, Error, WorkersPaused, Paused, Deleted]
+        - name: page-number
           in: query
           schema:
             type: integer
             default: 0
-        - name: pageSize
+        - name: page-size
           in: query
           schema:
             type: integer
-            default: 10
+            default: 25
       responses:
         '200':
           description: Search results
@@ -765,30 +765,30 @@ paths:
       security:
         - cookieAuth: []
       parameters:
-        - name: searchTerm
+        - name: search-term
           in: query
           schema:
             type: string
-        - name: pageNumber
+        - name: page-number
           in: query
           schema:
             type: integer
             default: 0
-        - name: pageSize
+        - name: page-size
           in: query
           schema:
             type: integer
-            default: 10
-        - name: sortBy
+            default: 25
+        - name: sort-by
           in: query
           schema:
             type: string
-            enum: [createdAt, updatedAt]
+            enum: [CreatedAt, Title]
         - name: order
           in: query
           schema:
             type: string
-            enum: [ascending, descending]
+            enum: [asc, desc]
       responses:
         '200':
           description: Playlists retrieved successfully
@@ -1313,7 +1313,7 @@ components:
           nullable: true
         order:
           type: string
-          enum: [ascending, descending]
+          enum: [asc, desc]
 
     SchedulingRequest:
       type: object
@@ -1331,7 +1331,7 @@ components:
       properties:
         status:
           type: string
-          enum: [Queued, Active, Downloaded, Completed, Stale, Failed, Paused]
+          enum: [Queued, Paused]
 
     ScheduledVideoDownload:
       type: object
@@ -1344,7 +1344,7 @@ components:
           format: date-time
         status:
           type: string
-          enum: [Queued, Active, Downloaded, Completed, Stale, Failed, Paused]
+          enum: [Queued, Acquired, Active, Downloaded, Completed, Stale, Error, WorkersPaused, Paused, Deleted]
         downloadedBytes:
           type: integer
           format: int64
@@ -1407,7 +1407,7 @@ components:
           nullable: true
         order:
           type: string
-          enum: [ascending, descending]
+          enum: [asc, desc]
 
     WorkerStatusResponse:
       type: object
@@ -1487,7 +1487,7 @@ components:
           type: integer
         order:
           type: string
-          enum: [ascending, descending]
+          enum: [asc, desc]
         sortBy:
           type: string
           nullable: true

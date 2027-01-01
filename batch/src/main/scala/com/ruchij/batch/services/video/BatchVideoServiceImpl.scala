@@ -8,6 +8,7 @@ import com.ruchij.core.daos.doobie.DoobieUtils.one
 import com.ruchij.core.daos.resource.FileResourceDao
 import com.ruchij.core.daos.video.VideoDao
 import com.ruchij.core.daos.video.models.Video
+import com.ruchij.core.daos.resource.models.FileResource
 import com.ruchij.core.daos.videometadata.VideoMetadataDao
 import com.ruchij.core.exceptions.{InvalidConditionException, ResourceNotFoundException}
 import com.ruchij.core.logging.Logger
@@ -27,30 +28,43 @@ class BatchVideoServiceImpl[F[_]: Sync: Clock, G[_]: MonadThrow](
 
   private val logger = Logger[BatchVideoServiceImpl[F, G]]
 
+  // Downloaded videos use their metadata ID as the file ID. A retry can find either
+  // a committed video, or an orphan file row written by an older worker.
+  override def saveDownload(file: FileResource): F[Video] =
+    transaction {
+      OptionT(videoDao.findById(file.id, None)).getOrElseF {
+        fileResourceDao
+          .deleteById(file.id)
+          .productR(fileResourceDao.insert(file).one)
+          .productR(insertVideo(file.id, file.id, file.createdAt))
+      }
+    }
+
   override def insert(videoMetadataKey: String, fileResourceKey: String): F[Video] =
     logger
       .debug[F](s"Inserting Video videoMetadataKey=$videoMetadataKey fileResourceKey=$fileResourceKey")
       .productR(Clock[F].timestamp)
       .flatMap { timestamp =>
-        transaction {
-          videoDao
-            .insert(videoMetadataKey, fileResourceKey, timestamp, FiniteDuration(0, TimeUnit.MILLISECONDS))
-            .productR {
-              OptionT(videoDao.findById(videoMetadataKey, None))
-                .getOrElseF {
-                  ApplicativeError[G, Throwable].raiseError {
-                    InvalidConditionException {
-                      s"Unable save video. Id=$videoMetadataKey fileResourceId=$fileResourceKey"
-                    }
-                  }
-                }
-            }
-        }
+        transaction(insertVideo(videoMetadataKey, fileResourceKey, timestamp))
       }
       .productL {
         logger.debug[F](
           s"Successfully inserted Video videoMetadataKey=$videoMetadataKey fileResourceKey=$fileResourceKey"
         )
+      }
+
+  private def insertVideo(videoMetadataKey: String, fileResourceKey: String, timestamp: java.time.Instant): G[Video] =
+    videoDao
+      .insert(videoMetadataKey, fileResourceKey, timestamp, FiniteDuration(0, TimeUnit.MILLISECONDS))
+      .productR {
+        OptionT(videoDao.findById(videoMetadataKey, None))
+          .getOrElseF {
+            ApplicativeError[G, Throwable].raiseError {
+              InvalidConditionException {
+                s"Unable save video. Id=$videoMetadataKey fileResourceId=$fileResourceKey"
+              }
+            }
+          }
       }
 
   override def fetchByVideoFileResourceId(videoFileResourceId: String): F[Video] =

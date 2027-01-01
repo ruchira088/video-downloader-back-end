@@ -499,4 +499,65 @@ class BackgroundServiceImplSpec extends AnyFlatSpec with Matchers {
       }
     } yield ()
   }
+
+  "Progress" should "continue after a deleted video" in runIO {
+    TestControl.executeEmbed {
+      val scheduling = new StubApiSchedulingService {
+        override def updateDownloadProgress(id: String, time: Instant, bytes: Long): IO[ScheduledVideoDownload] =
+          if (id == "deleted") IO.raiseError(com.ruchij.core.exceptions.ResourceNotFoundException("deleted"))
+          else if (id == "failed") IO.raiseError(new RuntimeException("Database temporarily unavailable"))
+          else super.updateDownloadProgress(id, time, bytes)
+      }
+      val source = new StubSubscriber[DownloadProgress] {
+        override def subscribe(groupId: String): Stream[IO, DownloadProgress] =
+          Stream.emit(DownloadProgress("deleted", timestamp, 1L)).covary[IO].delayBy(1.second) ++
+            Stream.emit(DownloadProgress("failed", timestamp, 1L)) ++
+            Stream.emit(DownloadProgress("valid", timestamp, 2L)).covary[IO].delayBy(10.seconds)
+      }
+      for {
+        service <- BackgroundServiceImpl.create[IO](
+          scheduling,
+          source,
+          new StubSubscriber[HealthCheckMessage],
+          new StubSubscriber[ScheduledVideoDownload],
+          new StubSubscriber[ScheduledVideoDeletion],
+          "test-group"
+        )
+        fiber <- service.run
+        _ <- IO.sleep(20.seconds)
+        _ <- fiber.cancel
+        result <- fiber.join
+        _ <- IO { withClue(result.toString) { scheduling.updatedProgress.map(_._1) must contain("valid") } }
+      } yield ()
+    }
+  }
+
+  "A subscription" should "resume after an interrupted connection" in runIO {
+    TestControl.executeEmbed {
+      for {
+        attempts <- IO.ref(0)
+        scheduling = new StubApiSchedulingService
+        source = new StubSubscriber[DownloadProgress] {
+          override def subscribe(groupId: String): Stream[IO, DownloadProgress] =
+            Stream.eval(attempts.getAndUpdate(_ + 1)).flatMap {
+              case 0 => Stream.raiseError[IO](new RuntimeException("Connection interrupted"))
+              case _ => Stream.emit(DownloadProgress("resumed", timestamp, 42L))
+            }
+        }
+        service <- BackgroundServiceImpl.create[IO](
+          scheduling,
+          source,
+          new StubSubscriber[HealthCheckMessage],
+          new StubSubscriber[ScheduledVideoDownload],
+          new StubSubscriber[ScheduledVideoDeletion],
+          "test-group"
+        )
+        fiber <- service.run
+        _ <- IO.sleep(15.seconds)
+        _ <- fiber.cancel
+        _ <- IO { scheduling.updatedProgress.map(_._1) mustBe List("resumed") }
+      } yield ()
+    }
+  }
+
 }

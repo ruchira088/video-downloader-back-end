@@ -309,8 +309,33 @@ class WorkExecutorImpl[F[_]: Async: Clock, T[_]](
     retries: Int
   ): F[Video] =
     Async[F].background(heartBeats(worker).compile.drain).surround {
-      executeTask(scheduledVideoDownload, worker, interrupt, retries)
+      // A crash after saving the video must not overwrite its file or insert it twice.
+      val id = scheduledVideoDownload.videoMetadata.id
+      OptionT(transaction(fileResourceDao.getById(id)))
+        .semiflatMap(_ => batchVideoService.fetchByVideoFileResourceId(id))
+        .value
+        .recover { case _: ResourceNotFoundException => None }
+        .flatMap {
+          case Some(video) =>
+            markDownloaded(id)
+              .productR(
+                batchVideoService
+                  .update(id, video.fileResource.size)
+                  .whenA(video.videoMetadata.size != video.fileResource.size)
+              )
+              .productR(batchSchedulingService.completeScheduledVideoDownload(id))
+              .as(video)
+          case None => executeTask(scheduledVideoDownload, worker, interrupt, retries)
+        }
     }
+
+  // A pause can commit after assignment but before the worker subscribes to updates.
+  private def markDownloaded(id: String): F[ScheduledVideoDownload] =
+    OptionT(
+      batchSchedulingService
+        .transitionSchedulingStatusById(id, Set(SchedulingStatus.Active), SchedulingStatus.Downloaded)
+    )
+      .getOrRaise(PausedVideoDownload)
 
   private def executeTask(
     scheduledVideoDownload: ScheduledVideoDownload,
@@ -339,8 +364,7 @@ class WorkExecutorImpl[F[_]: Async: Clock, T[_]](
                 )
                 .productR(executeTask(scheduledVideoDownload, worker, interrupt, retries - 1))
             else
-              batchSchedulingService
-                .updateSchedulingStatusById(scheduledVideoDownload.videoMetadata.id, SchedulingStatus.Downloaded)
+              markDownloaded(scheduledVideoDownload.videoMetadata.id)
                 .productL {
                   if (scheduledVideoDownload.videoMetadata.duration.toMillis == 0)
                     videoAnalysisService
@@ -359,8 +383,7 @@ class WorkExecutorImpl[F[_]: Async: Clock, T[_]](
                   else Applicative[F].unit
                 }
                 .productL(publishDownloadProgress(scheduledVideoDownload.videoMetadata.id, fileResource.size))
-                .productL(transaction(fileResourceDao.insert(fileResource)))
-                .productR(batchVideoService.insert(scheduledVideoDownload.videoMetadata.id, fileResource.id))
+                .productR(batchVideoService.saveDownload(fileResource))
                 .productL {
                   if (fileResource.size != scheduledVideoDownload.videoMetadata.size) {
                     batchVideoService.update(scheduledVideoDownload.videoMetadata.id, fileResource.size).void
