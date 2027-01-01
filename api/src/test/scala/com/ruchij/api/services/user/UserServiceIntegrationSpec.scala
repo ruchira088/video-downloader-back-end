@@ -4,6 +4,8 @@ import cats.effect.IO
 import cats.implicits.*
 import cats.~>
 import com.ruchij.api.daos.credentials.DoobieCredentialsDao
+import com.ruchij.api.daos.passkey.DoobiePasskeyDao
+import com.ruchij.api.daos.passkey.models.Passkey
 import com.ruchij.api.daos.playlist.DoobiePlaylistDao
 import com.ruchij.api.daos.playlist.models.Playlist
 import com.ruchij.core.daos.resettoken.DoobieCredentialsResetTokenDao
@@ -72,6 +74,7 @@ class UserServiceIntegrationSpec extends AnyFlatSpec with Matchers {
       new BCryptPasswordHashingService[IO],
       userDao,
       DoobieCredentialsDao,
+      DoobiePasskeyDao,
       DoobieCredentialsResetTokenDao,
       DoobieVideoTitleDao,
       DoobieVideoPermissionDao,
@@ -137,6 +140,31 @@ class UserServiceIntegrationSpec extends AnyFlatSpec with Matchers {
           maybeUser mustBe None
         }
       }
+
+    it should "delete the user's passkeys" in runTest(provider) { transaction =>
+      given (ConnectionIO ~> IO) = transaction
+
+      val userId = ApiTestData.NormalUser.id
+      val passkey =
+        Passkey(
+          "credential",
+          userId,
+          "public-key",
+          0,
+          backupEligible = true,
+          backedUp = true,
+          Nil,
+          "Phone",
+          CoreTestData.Timestamp,
+          None
+        )
+
+      for {
+        _ <- transaction(DoobiePasskeyDao.insert(passkey))
+        _ <- userService().delete(userId, ApiTestData.AdminUser)
+        maybePasskey <- transaction(DoobiePasskeyDao.findByCredentialId("credential"))
+      } yield maybePasskey mustBe None
+    }
 
     it should "delete the album art of the user's playlists" in runTest(provider) { transaction =>
       given (ConnectionIO ~> IO) = transaction

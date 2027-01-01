@@ -5,6 +5,7 @@ import cats.effect.{IO, Ref}
 import cats.{Applicative, Monad, MonadThrow}
 import com.ruchij.api.daos.credentials.DoobieCredentialsDao
 import com.ruchij.api.daos.credentials.models.Credentials.HashedPassword
+import com.ruchij.api.daos.passkey.DoobiePasskeyDao
 import com.ruchij.api.daos.playlist.DoobiePlaylistDao
 import com.ruchij.core.daos.resettoken.DoobieCredentialsResetTokenDao
 import com.ruchij.core.daos.resettoken.models.CredentialsResetToken
@@ -150,6 +151,7 @@ class AuthenticationServiceImplSpec extends AnyFlatSpec with Matchers with MockF
                   passwordHashingService,
                   DoobieUserDao,
                   DoobieCredentialsDao,
+                  DoobiePasskeyDao,
                   DoobieCredentialsResetTokenDao,
                   DoobieVideoTitleDao,
                   DoobieVideoPermissionDao,

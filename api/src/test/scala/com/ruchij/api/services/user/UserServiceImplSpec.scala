@@ -5,6 +5,8 @@ import cats.~>
 import com.ruchij.api.daos.credentials.CredentialsDao
 import com.ruchij.api.daos.credentials.models.Credentials
 import com.ruchij.api.daos.credentials.models.Credentials.HashedPassword
+import com.ruchij.api.daos.passkey.PasskeyDao
+import com.ruchij.api.daos.passkey.models.Passkey
 import com.ruchij.api.daos.playlist.PlaylistDao
 import com.ruchij.api.daos.playlist.models.{Playlist, PlaylistSortBy}
 import com.ruchij.core.daos.resettoken.CredentialsResetTokenDao
@@ -48,6 +50,24 @@ class UserServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory {
   private val sampleUser = User(userId, timestamp, "John", "Doe", testEmail, Role.User)
 
   private val adminUser = User(adminId, timestamp, "Admin", "User", Email("admin@example.com"), Role.Admin)
+
+  // The users in these tests have no passkeys
+  private object NoPasskeysDao extends PasskeyDao[IO] {
+    private def notUsed[A]: IO[A] = IO.raiseError(new NotImplementedError("not used by UserServiceImpl"))
+
+    override def insert(passkey: Passkey): IO[Int] = notUsed
+    override def findByCredentialId(credentialId: String): IO[Option[Passkey]] = notUsed
+    override def findByUserId(userId: String): IO[List[Passkey]] = notUsed
+    override def recordUse(
+      credentialId: String,
+      signatureCount: Long,
+      backedUp: Boolean,
+      usedAt: java.time.Instant
+    ): IO[Int] = notUsed
+    override def rename(userId: String, credentialId: String, name: String): IO[Int] = notUsed
+    override def delete(userId: String, credentialId: String): IO[Int] = notUsed
+    override def deleteByUserId(userId: String): IO[Int] = IO.pure(0)
+  }
 
   // The users in these tests have no playlists
   private object NoPlaylistsDao extends PlaylistDao[IO] {
@@ -93,6 +113,7 @@ class UserServiceImplSpec extends AnyFlatSpec with Matchers with MockFactory {
       passwordHashingService,
       userDao,
       credentialsDao,
+      NoPasskeysDao,
       credentialsResetTokenDao,
       videoTitleDao,
       videoPermissionDao,

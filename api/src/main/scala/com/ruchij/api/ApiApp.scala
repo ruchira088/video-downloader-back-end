@@ -9,6 +9,7 @@ import cats.~>
 import com.eed3si9n.ruchij.api.BuildInfo
 import com.ruchij.api.config.ApiServiceConfiguration
 import com.ruchij.api.daos.credentials.DoobieCredentialsDao
+import com.ruchij.api.daos.passkey.DoobiePasskeyDao
 import com.ruchij.api.daos.playlist.DoobiePlaylistDao
 import com.ruchij.core.daos.resettoken.DoobieCredentialsResetTokenDao
 import com.ruchij.api.daos.user.DoobieUserDao
@@ -365,6 +366,7 @@ object ApiApp extends IOApp {
           passwordHashingService,
           DoobieUserDao,
           DoobieCredentialsDao,
+          DoobiePasskeyDao,
           DoobieCredentialsResetTokenDao,
           DoobieVideoTitleDao,
           DoobieVideoPermissionDao,

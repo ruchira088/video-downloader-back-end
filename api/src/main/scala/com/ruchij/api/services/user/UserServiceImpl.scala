@@ -6,6 +6,7 @@ import cats.effect.Sync
 import cats.{Applicative, ApplicativeError, MonadThrow, ~>}
 import com.ruchij.api.daos.credentials.CredentialsDao
 import com.ruchij.api.daos.credentials.models.Credentials
+import com.ruchij.api.daos.passkey.PasskeyDao
 import com.ruchij.api.daos.playlist.PlaylistDao
 import com.ruchij.api.daos.playlist.models.PlaylistSortBy
 import com.ruchij.core.daos.resettoken.CredentialsResetTokenDao
@@ -33,6 +34,7 @@ class UserServiceImpl[F[_]: RandomGenerator.Of[UUID]: Sync: Clock, G[_]: MonadTh
   passwordHashingService: PasswordHashingService[F],
   userDao: UserDao[G],
   credentialsDao: CredentialsDao[G],
+  passkeyDao: PasskeyDao[G],
   credentialsResetTokenDao: CredentialsResetTokenDao[G],
   videoTitleDao: VideoTitleDao[G],
   videoPermissionDao: VideoPermissionDao[G],
@@ -119,6 +121,7 @@ class UserServiceImpl[F[_]: RandomGenerator.Of[UUID]: Sync: Clock, G[_]: MonadTh
           _ <- videoTitleDao.delete(None, Some(userId))
           _ <- videoPermissionDao.delete(Some(userId), None)
           _ <- credentialsDao.deleteByUserId(userId)
+          _ <- passkeyDao.deleteByUserId(userId)
 
           // Deleting the user deletes their playlists, but not the album art the playlists refer to
           playlists <-
