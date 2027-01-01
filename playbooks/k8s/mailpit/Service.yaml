@@ -1,0 +1,17 @@
+# Not named "mailpit", as Kubernetes would then set MAILPIT_PORT to a URL in the batch pod, which reads it as a number
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit-service
+  namespace: "{{ k8s_namespace }}"
+spec:
+  selector:
+    app: mailpit
+    branch: "{{ git_branch }}"
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: smtp
+    - name: http
+      port: 8025
+      targetPort: http

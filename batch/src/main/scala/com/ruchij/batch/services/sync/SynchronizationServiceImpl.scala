@@ -1,6 +1,7 @@
 package com.ruchij.batch.services.sync
 
 import cats.data.OptionT
+import cats.effect.implicits.*
 import cats.effect.{Async, Sync}
 import cats.implicits.*
 import cats.{Applicative, ApplicativeError, Functor, MonadThrow, ~>}
@@ -41,8 +42,9 @@ import com.ruchij.core.types.Clock
 import fs2.Stream
 import org.http4s.{MediaType, Uri}
 
+import java.util.Locale
 import java.util.concurrent.TimeUnit
-import scala.concurrent.duration.FiniteDuration
+import scala.concurrent.duration.{DurationInt, FiniteDuration}
 import scala.util.matching.Regex
 
 class SynchronizationServiceImpl[F[_]: Async: Clock, A, T[_]: MonadThrow](
@@ -248,16 +250,35 @@ class SynchronizationServiceImpl[F[_]: Async: Clock, A, T[_]: MonadThrow](
       sharedConfigurationService.put(VideoScanningStatus, VideoScan(timestamp, scanStatus))
     }
 
-  override val sync: F[SynchronizationResult] =
+  /** The status expires, so that a worker that dies during a scan does not block new scans forever. A long scan has to
+    * keep refreshing it, as it would otherwise look idle, and a second scan could be started alongside it.
+    */
+  private def refreshVideoScanningStatus: F[Unit] =
+    Stream
+      .fixedDelay[F](VideoScanningStatusRefreshInterval)
+      .evalMap { _ =>
+        setVideoScanningStatus(InProgress).void.handleErrorWith { throwable =>
+          logger.error[F]("Unable to refresh the video scanning status", throwable)
+        }
+      }
+      .compile
+      .drain
+
+  private def scan: F[SynchronizationResult] =
     logger
-      .info[F]("Synchronization started")
-      .productL(setVideoScanningStatus(InProgress))
-      .productL(logger.info[F]("Scanning file system for unaccounted videos"))
+      .info[F]("Scanning file system for unaccounted videos")
       .productR(scanFileRepositoryForUnaccountedVideos)
       .productL(logger.info[F]("Scanning for missing video files"))
       .product(scanForMissingVideoFiles())
       .productL(logger.info[F]("Scanning for missing video snapshots"))
       .flatMap { case (resultOne, resultTwo) => scanForVideoWithoutSnapshots.map(_ + resultOne + resultTwo) }
+
+  override val sync: F[SynchronizationResult] =
+    logger
+      .info[F]("Synchronization started")
+      .productL(setVideoScanningStatus(InProgress))
+      // The refreshing has stopped by the time the final status is set, so it cannot overwrite it
+      .productR(refreshVideoScanningStatus.background.surround(scan))
       .productL(logger.info[F]("Synchronization completed"))
       .productL(setVideoScanningStatus(Idle))
       .flatTap { result =>
@@ -292,7 +313,10 @@ class SynchronizationServiceImpl[F[_]: Async: Clock, A, T[_]: MonadThrow](
       }
 
   private def isFileSupported(filePath: String): F[Boolean] = {
-    if (Constants.VideoFileExtensions.exists(extension => filePath.endsWith("." + extension))) {
+    // Cameras and some operating systems write upper case extensions, such as .MP4
+    val lowerCaseFilePath = filePath.toLowerCase(Locale.ROOT)
+
+    if (Constants.VideoFileExtensions.exists(extension => lowerCaseFilePath.endsWith("." + extension))) {
       Sync[F]
         .handleError {
           for {
@@ -456,6 +480,8 @@ object SynchronizationServiceImpl {
   private val VideoThumbnailSnapshotTimestamp = 0.1
   private val PathDelimiter = "[/\\\\]"
   private val MaxConcurrentSyncCount = 8
+  // Well within the expiry of SharedConfigKey.VideoScanningStatus
+  private val VideoScanningStatusRefreshInterval = 5.minutes
   private val VideoFileVideoIdPattern: Regex = "^([^-]+)-([^-\\.]+).*".r
 
   private def errorHandler[F[_]: Functor, A](

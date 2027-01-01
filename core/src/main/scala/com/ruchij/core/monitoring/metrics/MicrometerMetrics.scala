@@ -16,7 +16,6 @@ import scala.jdk.DurationConverters.*
 class MicrometerMetrics[F[_]: Sync](meterRegistry: MeterRegistry) extends Metrics[F] {
   private val logger = Logger[MicrometerMetrics[F]]
 
-  // Micrometer only keeps a weak reference to the state of a gauge
   private val activeCounts = new ConcurrentHashMap[(String, Seq[(String, String)]), AtomicLong]()
 
   override def record(timer: TimerMetric, duration: FiniteDuration, tags: (String, String)*): F[Unit] =
@@ -46,6 +45,8 @@ class MicrometerMetrics[F[_]: Sync](meterRegistry: MeterRegistry) extends Metric
               val _ = Gauge
                 .builder(gauge, count, (value: AtomicLong) => value.doubleValue)
                 .tags(asTags(tags))
+                // Otherwise the gauge turns into NaN when this instance is garbage collected before the registry
+                .strongReference(true)
                 .register(meterRegistry)
               count
             }

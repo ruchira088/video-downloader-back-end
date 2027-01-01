@@ -2,6 +2,7 @@ package com.ruchij.batch.services.sync
 
 import cats.arrow.FunctionK
 import cats.data.NonEmptyList
+import cats.effect.testkit.TestControl
 import cats.effect.{IO, Ref}
 import cats.implicits.*
 import cats.~>
@@ -46,7 +47,7 @@ import org.scalatest.matchers.must.Matchers
 
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
-import scala.concurrent.duration.{DurationInt, FiniteDuration}
+import scala.concurrent.duration.{Duration, DurationInt, FiniteDuration}
 
 /** Covers the behaviour of [[SynchronizationServiceImpl.sync]].
   *
@@ -224,6 +225,18 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
 
       enrichedVideoIds <- fixture.enrichedVideoIds.get
       _ <- IO.delay { enrichedVideoIds mustBe empty }
+    } yield (): Unit
+  }
+
+  it should "add video files whatever the case of their extension" in runIO {
+    for {
+      fixture <- TestFixture.create(files = List("/videos/upper.MP4", "/videos/mixed.Mkv", "/videos/notes.TXT"))
+      result <- fixture.synchronizationService.sync
+
+      _ <- IO.delay {
+        result.syncedVideos mustBe 2
+        result.ignoredFiles mustBe 1
+      }
     } yield (): Unit
   }
 
@@ -477,6 +490,24 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
     } yield (): Unit
   }
 
+  it should "keep refreshing the scanning status during a scan that outlasts its expiry" in runIO {
+    val scanDuration = 42.minutes
+    VideoScanningStatus.maybeTtl.value must be < scanDuration
+
+    TestControl.executeEmbed {
+      for {
+        fixture <- TestFixture.create(files = List("/videos/slow.mp4"), videoDurationDelay = scanDuration)
+        _ <- fixture.synchronizationService.sync
+        // Long enough for a refresh that outlives the scan to be noticed
+        _ <- IO.sleep(1.hour)
+
+        scanStatuses <- fixture.scanStatuses.get
+        // Once at the start, and then every 5 minutes
+        _ <- IO.delay { scanStatuses mustBe List.fill(9)(ScanStatus.InProgress) :+ ScanStatus.Idle }
+      } yield (): Unit
+    }
+  }
+
   it should "set the scanning status to error and re-raise when synchronization fails" in runIO {
     val failure = new RuntimeException("Unable to list the video folder")
 
@@ -602,7 +633,8 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
       detectedMediaType: MediaType = MediaType.video.mp4,
       listError: Option[Throwable] = None,
       mountedFolders: Set[String] = (StorageConfig.videoFolder :: StorageConfig.otherVideoFolders).toSet,
-      directories: List[String] = List.empty
+      directories: List[String] = List.empty,
+      videoDurationDelay: FiniteDuration = Duration.Zero
     ): IO[TestFixture] =
       for {
         fileResources <- Ref.of[IO, Map[String, FileResource]](Map.empty)
@@ -638,7 +670,7 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
             new StubBatchVideoService(videos, videoMetadata, fileResources, deletedVideoIds, failingDeletionVideoIds),
             new StubVideoEnrichmentService(enrichedVideoIds, failingSnapshotVideoIds),
             new StubHashingService,
-            new StubVideoAnalysisService(videoDurationError),
+            new StubVideoAnalysisService(videoDurationError, videoDurationDelay),
             sharedConfigurationService,
             new StubFileTypeDetector(detectedMediaType, fileTypeDetectorError),
             StorageConfig
@@ -1012,10 +1044,10 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
     override def hash(value: String): IO[String] = IO.pure(s"hash-of-$value")
   }
 
-  private class StubVideoAnalysisService(videoDurationError: Ref[IO, Option[Throwable]])
+  private class StubVideoAnalysisService(videoDurationError: Ref[IO, Option[Throwable]], delay: FiniteDuration)
       extends VideoAnalysisService[IO] {
     override def videoDurationFromPath(videoPath: String): IO[FiniteDuration] =
-      videoDurationError.get.flatMap(_.fold[IO[FiniteDuration]](IO.pure(10.minutes))(IO.raiseError))
+      IO.sleep(delay) *> videoDurationError.get.flatMap(_.fold[IO[FiniteDuration]](IO.pure(10.minutes))(IO.raiseError))
 
     override def metadata(uri: Uri): IO[VideoMetadataResult] = notImplemented
 

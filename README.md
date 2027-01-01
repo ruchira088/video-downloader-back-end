@@ -33,7 +33,7 @@ API for video management, metadata handling, user authentication, and batch proc
 | Caching | Redis 8 |
 | Configuration | PureConfig 0.17.12 |
 | AWS | AWS SDK for Java 2.61.4 (SQS, DynamoDB, SES v2 and STS) |
-| Email | Amazon SES v2 (production), Eclipse Angus Jakarta Mail 2.0.5 and Mailpit 1.27.8 (local) |
+| Email | Amazon SES v2 (production), Eclipse Angus Jakarta Mail 2.0.5 and Mailpit 1.27.8 (everywhere else) |
 | Networking | Netty 4.1.140.Final (every module pinned to one version for the AWS SDK and Redis clients) |
 | Metrics | Micrometer 1.18.1 (Prometheus, Grafana) |
 | Testing | ScalaTest 3.2.20, ScalaMock 7.6.3, Cats Effect Testkit 3.7.1 |
@@ -320,11 +320,15 @@ Configure the following variables on the batch worker.
 | `EMAIL_PROVIDER` | `mailpit` | `mailpit` or `ses` |
 | `EMAIL_SENDER` | `no-reply@localhost` | Sender mailbox |
 | `PASSWORD_RESET_URL` | `http://localhost:5173/reset-password` | Trusted recovery page URL, HTTPS for SES |
-| `MAILPIT_HOST`, `MAILPIT_PORT` | `localhost`, `1025` | Local SMTP listener |
+| `MAILPIT_HOST`, `MAILPIT_PORT` | `localhost`, `1025` | Mailpit SMTP listener |
 | `SES_REGION` | `ap-southeast-2` | AWS region for the SES v2 client |
 
 With `EMAIL_PROVIDER=ses`, the batch worker uses the AWS SDK's async `SendEmail` API over HTTPS (port 443).
-The SDK resolves credentials through its default provider chain. Mailpit uses unauthenticated SMTP locally.
+The SDK resolves credentials through its default provider chain. Mailpit uses unauthenticated SMTP.
+
+Staging and development deploys send to a Mailpit in their own namespace instead. Its inbox holds working reset links,
+so the ingress does not expose it. To read it at <http://localhost:8025>, run
+`kubectl port-forward -n video-downloader-back-end-staging service/mailpit-service 8025`.
 
 Production requires the home K3s OIDC provider (`oidc.home.ruchij.com`) in IAM and a verified `ruchij.com` SES
 identity in `ap-southeast-2`. Ensure SES can send to unverified recipients. Apply the Terraform project before

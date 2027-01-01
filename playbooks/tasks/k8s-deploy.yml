@@ -157,6 +157,15 @@
         - name: Wait for successful forward-proxy deployment
           command: "kubectl rollout status deployment forward-proxy-deployment --kubeconfig {{ kubeconfig }} -n {{ k8s_namespace }}"
 
+    - name: Deploy Mailpit
+      when: env != 'production'
+      block:
+        - name: Deploy application
+          command: "kubectl apply -f {{ k8s_output_dir }}/mailpit --kubeconfig {{ kubeconfig }}"
+
+        - name: Wait for successful Mailpit deployment
+          command: "kubectl rollout status deployment mailpit-deployment --kubeconfig {{ kubeconfig }} -n {{ k8s_namespace }}"
+
     - name: Deploy API
       block:
         - name: Create data ConfigMap

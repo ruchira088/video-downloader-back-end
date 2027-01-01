@@ -1,0 +1,47 @@
+# Receives the password reset emails of every environment except production, which sends real ones. They are kept in a
+# temporary file in the container, without a volume, so they are lost when it restarts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit-deployment
+  namespace: "{{ k8s_namespace }}"
+spec:
+  selector:
+    matchLabels:
+      app: mailpit
+      branch: "{{ git_branch }}"
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: mailpit
+        branch: "{{ git_branch }}"
+    spec:
+      containers:
+        - name: mailpit-container
+          image: axllent/mailpit:v1.27.8
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          ports:
+            - name: smtp
+              containerPort: 1025
+            - name: http
+              containerPort: 8025
+          readinessProbe:
+            httpGet:
+              port: http
+              path: /readyz
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              port: http
+              path: /livez
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6

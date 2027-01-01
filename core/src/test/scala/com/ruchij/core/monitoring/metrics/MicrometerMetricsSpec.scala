@@ -9,6 +9,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 
+import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 import scala.concurrent.duration.*
 
@@ -96,5 +97,22 @@ class MicrometerMetricsSpec extends AnyFlatSpec with Matchers {
       both mustBe 2
       none mustBe 0
     }
+  }
+
+  it should "keep its value once the metrics are garbage collected" in runIO {
+    val registry = new SimpleMeterRegistry()
+
+    // Collected as soon as it is cleared, which shows that the garbage collection has run
+    def useMetrics: IO[WeakReference[Metrics[IO]]] =
+      IO.defer {
+        val metrics = new MicrometerMetrics[IO](registry)
+        metrics.active("test.active", "kind" -> "a").use_.as(new WeakReference[Metrics[IO]](metrics))
+      }
+
+    for {
+      reference <- useMetrics
+      _ <- IO.blocking(System.gc()).andWait(10.millis).untilM_(IO.delay(reference.get() == null)).timeout(30.seconds)
+      value <- IO.delay(registry.get("test.active").tags("kind", "a").gauge().value())
+    } yield value mustBe 0
   }
 }
