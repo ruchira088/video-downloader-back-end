@@ -7,6 +7,9 @@ import cats.{Applicative, ApplicativeError, MonadThrow, ~>}
 import com.ruchij.batch.daos.scheduling.BatchSchedulingDao
 import com.ruchij.batch.daos.workers.WorkerDao
 import com.ruchij.core.config.StorageConfiguration
+import com.ruchij.core.daos.duplicate.DuplicateVideoDao
+import com.ruchij.core.daos.hash.VideoPerceptualHashDao
+import com.ruchij.core.daos.resource.FileResourceDao
 import com.ruchij.core.daos.scheduling.SchedulingDao
 import com.ruchij.core.daos.scheduling.SchedulingDao.notFound
 import com.ruchij.core.daos.scheduling.models.{RangeValue, ScheduledVideoDownload, SchedulingStatus}
@@ -31,6 +34,9 @@ class BatchSchedulingServiceImpl[F[_]: Async: Clock, T[_]: MonadThrow](
   batchSchedulingDao: BatchSchedulingDao[T],
   workerDao: WorkerDao[T],
   videoMetadataDao: VideoMetadataDao[T],
+  fileResourceDao: FileResourceDao[T],
+  videoPerceptualHashDao: VideoPerceptualHashDao[T],
+  duplicateVideoDao: DuplicateVideoDao[T],
   storageConfiguration: StorageConfiguration,
   retryPolicy: RetryPolicy,
   jitterGenerator: RandomGenerator[F, Double]
@@ -207,13 +213,15 @@ class BatchSchedulingServiceImpl[F[_]: Async: Clock, T[_]: MonadThrow](
             OptionT(batchSchedulingDao.lockStatusById(id))
               .filter(_ == SchedulingStatus.Deleted)
               .productR(OptionT(schedulingDao.getById(id, None)))
-              .productL {
-                OptionT.liftF {
-                  workerDao
-                    .clearScheduledVideoDownload(id)
-                    .productR(schedulingDao.deleteById(id))
-                    .productR(videoMetadataDao.deleteById(id))
-                }
+              .semiflatTap { scheduledVideoDownload =>
+                workerDao
+                  .clearScheduledVideoDownload(id)
+                  .productR(schedulingDao.deleteById(id))
+                  // A video that was queued to be downloaded again keeps these, and they refer to its metadata
+                  .productR(videoPerceptualHashDao.deleteByVideoId(id))
+                  .productR(duplicateVideoDao.delete(id))
+                  .productR(videoMetadataDao.deleteById(id))
+                  .productR(fileResourceDao.deleteById(scheduledVideoDownload.videoMetadata.thumbnail.id))
               }
               .value
           }
@@ -222,27 +230,29 @@ class BatchSchedulingServiceImpl[F[_]: Async: Clock, T[_]: MonadThrow](
             logger.info[F](s"Not deleting id=$id, as it has already been removed or has been scheduled again")
           }
           .semiflatTap { scheduledVideoDownload =>
-            if (scheduledVideoDownload.downloadedBytes > 0) {
-              logger
-                .info[F](s"Deleting video file for ScheduledVideoDownload with id=$id")
-                .productR {
-                  // An unfinished download can have several files, such as separate video and audio formats, partial
-                  // files and resume metadata. They are named <id>.<extension> or <id>-<name>.
-                  repositoryService
-                    .list(storageConfiguration.videoFolder)
-                    .filter { path =>
-                      path.split("/").lastOption.exists { fileName =>
-                        fileName.startsWith(s"$id.") || fileName.startsWith(s"$id-")
-                      }
-                    }
-                    .compile
-                    .toList
-                    .flatMap(_.traverse_(repositoryService.delete))
-                }
-
-            } else Applicative[F].unit
+            // The thumbnail is deleted first, as scheduling the same URL again would write to the same file
+            repositoryService
+              .delete(scheduledVideoDownload.videoMetadata.thumbnail.path)
+              .productR(logger.info[F](s"Deleting video files for ScheduledVideoDownload with id=$id"))
+              // The saved progress lags behind the download, so there can be files even when it is still zero
+              .productR(deleteVideoFiles(id))
           }
           .value
       }
+
+  /** An unfinished download can have several files, such as separate video and audio formats, partial files and resume
+    * metadata. They are named <id>.<extension> or <id>-<name>.
+    */
+  private def deleteVideoFiles(id: String): F[Unit] =
+    repositoryService
+      .list(storageConfiguration.videoFolder)
+      .filter { path =>
+        path.split("/").lastOption.exists { fileName =>
+          fileName.startsWith(s"$id.") || fileName.startsWith(s"$id-")
+        }
+      }
+      .compile
+      .toList
+      .flatMap(_.traverse_(repositoryService.delete))
 
 }

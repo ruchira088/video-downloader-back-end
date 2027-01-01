@@ -248,7 +248,7 @@ class WorkExecutorImplSpec extends AnyFlatSpec with Matchers {
 
   it should "keep publishing the download progress while the downloader is quiet" in runIO {
     // yt-dlp goes quiet while it merges the downloaded formats, and a download can stall for a while. The published
-    // progress refreshes last_updated_at, so without it a healthy download would be marked as stale after 2 minutes.
+    // progress refreshes last_updated_at, which shows that the download is still running.
     val quietDownload = Stream.emit(1_000L) ++ Stream.sleep_[IO](3.minutes) ++ Stream.emit(5_000L)
 
     publishedProgress(quietDownload).map { published =>

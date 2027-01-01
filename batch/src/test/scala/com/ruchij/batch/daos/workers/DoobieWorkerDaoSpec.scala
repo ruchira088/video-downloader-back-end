@@ -608,4 +608,23 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
     } yield ()
   }
 
+  it should "only time out an active task once its worker stops sending heartbeats" in runTest { f =>
+    val now = f.timestamp
+    val worker = Worker("worker-01", WorkerStatus.Available, None, None, None, None)
+    for {
+      _ <- f.transaction(insertScheduledVideo("v", now, SchedulingStatus.Acquired))
+      _ <- f.transaction(f.workerDao.insert(worker))
+      _ <- f.transaction(f.workerDao.reserveWorker(worker.id, "owner", now))
+      _ <- f.transaction(f.workerDao.assignTask(worker.id, "v", "owner", now))
+      _ <- f.transaction(f.workerDao.updateHeartBeat(worker.id, "owner", now.plusSeconds(170)))
+
+      // The progress is saved by the API, so it stops being updated while the API or the message broker is down
+      healthy <- f.transaction(f.schedulingDao.updateTimedOutTasks(2.minutes, now.plusSeconds(180)))
+      _ <- IO { healthy mustBe empty }
+
+      abandoned <- f.transaction(f.schedulingDao.updateTimedOutTasks(2.minutes, now.plusSeconds(300)))
+      _ <- IO { abandoned.map(_.status) mustBe Seq(SchedulingStatus.Stale) }
+    } yield ()
+  }
+
 }

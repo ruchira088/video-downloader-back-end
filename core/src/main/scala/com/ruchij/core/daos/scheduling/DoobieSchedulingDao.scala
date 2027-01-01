@@ -71,10 +71,20 @@ object DoobieSchedulingDao extends SchedulingDao[ConnectionIO] {
     id: String,
     timestamp: Instant
   ): ConnectionIO[Option[ScheduledVideoDownload]] =
+    // The size of the saved video is used for the downloaded bytes, as the last progress message may only be handled
+    // after the completion, and is then ignored for being older
     sql"""
         UPDATE scheduled_video
           SET
             completed_at = $timestamp,
+            downloaded_bytes = COALESCE(
+              (
+                SELECT file_resource.size FROM video
+                  JOIN file_resource ON video.file_resource_id = file_resource.id
+                  WHERE video.video_metadata_id = $id
+              ),
+              downloaded_bytes
+            ),
             status = ${SchedulingStatus.Completed},
             last_updated_at = $timestamp,
             error_id = NULL,
@@ -343,14 +353,16 @@ object DoobieSchedulingDao extends SchedulingDao[ConnectionIO] {
       .to[List]
       .flatMap(ids => markTimedOutTasksAsStale(ids, timeout, timestamp))
 
+  // The progress is saved by the API, so it can stop being updated while the worker is still downloading the video. The
+  // heartbeat is written by the worker itself, so a task with a recent heartbeat is never timed out.
   private def timedOutCondition(timeout: FiniteDuration, timestamp: Instant): Fragment =
     fr"""
       completed_at IS NULL
-        AND (status IN (${SchedulingStatus.Active}, ${SchedulingStatus.Acquired})
-          OR (status = ${SchedulingStatus.Downloaded} AND NOT EXISTS (
-            SELECT 1 FROM worker WHERE worker.scheduled_video_id = scheduled_video.video_metadata_id
-              AND worker.heart_beat_at >= ${timestamp.minusMillis(timeout.toMillis)}
-          )))
+        AND status IN (${SchedulingStatus.Active}, ${SchedulingStatus.Acquired}, ${SchedulingStatus.Downloaded})
+        AND NOT EXISTS (
+          SELECT 1 FROM worker WHERE worker.scheduled_video_id = scheduled_video.video_metadata_id
+            AND worker.heart_beat_at >= ${timestamp.minusMillis(timeout.toMillis)}
+        )
         AND last_updated_at < ${timestamp.minusMillis(timeout.toMillis)}
     """
 

@@ -211,6 +211,9 @@ object BatchApp extends IOApp {
               DoobieBatchSchedulingDao,
               workerDao,
               DoobieVideoMetadataDao,
+              DoobieFileResourceDao,
+              DoobieVideoPerceptualHashDao,
+              DoobieDuplicateVideoDao,
               batchServiceConfiguration.storageConfiguration,
               RetryPolicy(batchServiceConfiguration.retryConfiguration),
               RandomGenerator[F, Double](Random.nextDouble())

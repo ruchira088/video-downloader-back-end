@@ -1,6 +1,6 @@
 package com.ruchij.batch.services.scheduling
 
-import cats.effect.IO
+import cats.effect.{IO, Ref}
 import cats.implicits.*
 import cats.{Foldable, Functor, ~>}
 import com.ruchij.batch.config.RetryConfiguration
@@ -42,7 +42,8 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
     batchSchedulingService: BatchSchedulingServiceImpl[IO, ConnectionIO],
     schedulingDao: DoobieSchedulingDao.type,
     downloadProgressPublisher: Publisher[IO, DownloadProgress],
-    scheduledVideoDownloadPubSub: PubSub[IO, ScheduledVideoDownload]
+    scheduledVideoDownloadPubSub: PubSub[IO, ScheduledVideoDownload],
+    repositoryService: FileRepositoryService[IO]
   )
 
   def createTestFixture(
@@ -63,12 +64,21 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
       DoobieBatchSchedulingDao,
       new DoobieWorkerDao(DoobieSchedulingDao),
       DoobieVideoMetadataDao,
+      DoobieFileResourceDao,
+      DoobieVideoPerceptualHashDao,
+      DoobieDuplicateVideoDao,
       storageConfiguration,
       RetryPolicy(retryConfiguration),
       RandomGenerator.eval(IO.pure(0.5))
     )
 
-    TestFixture(batchSchedulingService, DoobieSchedulingDao, downloadProgressPublisher, scheduledVideoDownloadPubSub)
+    TestFixture(
+      batchSchedulingService,
+      DoobieSchedulingDao,
+      downloadProgressPublisher,
+      scheduledVideoDownloadPubSub,
+      repositoryService
+    )
   }
 
   def insertScheduledVideo(scheduledVideoDownload: ScheduledVideoDownload): ConnectionIO[ScheduledVideoDownload] = {
@@ -105,6 +115,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
           DoobieBatchSchedulingDao,
           new DoobieWorkerDao(DoobieSchedulingDao),
           DoobieVideoMetadataDao,
+          DoobieFileResourceDao,
+          DoobieVideoPerceptualHashDao,
+          DoobieDuplicateVideoDao,
           storageConfiguration,
           RetryPolicy(RetryConfiguration.Disabled),
           RandomGenerator.eval(IO.pure(0.5))
@@ -570,6 +583,12 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
           .map(_.copy(status = SchedulingStatus.Deleted))
         _ <- transactor(insertScheduledVideo(scheduledVideo))
 
+        _ = (fixture.repositoryService.list).expects("video-folder").returning(Stream.empty)
+        _ = (fixture.repositoryService.delete)
+          .expects(scheduledVideo.videoMetadata.thumbnail.path)
+          .returning(IO.pure(true))
+          .once()
+
         pendingDeletions <- fixture.batchSchedulingService.pendingDeletions
         _ <- IO.delay {
           pendingDeletions.map(_.videoMetadata.id) mustBe List(scheduledVideo.videoMetadata.id)
@@ -621,6 +640,80 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
     }
   }
 
+  it should "delete the files of a download that was deleted before any of its progress was saved" in runIO {
+    val batchServiceProvider: BatchResourcesProvider[IO] = new ContainerBatchResourcesProvider[IO]
+
+    batchServiceProvider.transactor.use { transactor =>
+      given (ConnectionIO ~> IO) = transactor
+
+      val fixture = createTestFixture()
+
+      for {
+        scheduledVideo <- DataGenerators
+          .scheduledVideoDownload[IO]
+          .generate
+          .map(_.copy(status = SchedulingStatus.Deleted, downloadedBytes = 0))
+        id = scheduledVideo.videoMetadata.id
+        thumbnail = scheduledVideo.videoMetadata.thumbnail
+        _ <- transactor(insertScheduledVideo(scheduledVideo))
+
+        deletedFiles <- Ref.of[IO, List[String]](List.empty)
+        _ = (fixture.repositoryService.list)
+          .expects("video-folder")
+          .returning(Stream(s"video-folder/$id.mp4.part", "video-folder/another-video.mp4"))
+        _ = (fixture.repositoryService.delete)
+          .expects(*)
+          .onCall((path: String) => deletedFiles.update(_ :+ path).as(true))
+          .anyNumberOfTimes()
+
+        _ <- fixture.batchSchedulingService.deleteById(id)
+        paths <- deletedFiles.get
+      } yield paths must contain theSameElementsAs List(thumbnail.path, s"video-folder/$id.mp4.part")
+    }
+  }
+
+  it should "delete the thumbnail, perceptual hash and duplicate group membership of the video" in runIO {
+    val batchServiceProvider: BatchResourcesProvider[IO] = new ContainerBatchResourcesProvider[IO]
+
+    batchServiceProvider.transactor.use { transactor =>
+      given (ConnectionIO ~> IO) = transactor
+
+      val fixture = createTestFixture()
+      (fixture.repositoryService.list).expects(*).returning(Stream.empty).anyNumberOfTimes()
+      (fixture.repositoryService.delete).expects(*).returning(IO.pure(true)).anyNumberOfTimes()
+
+      for {
+        scheduledVideo <- DataGenerators
+          .scheduledVideoDownload[IO]
+          .generate
+          .map(_.copy(status = SchedulingStatus.Deleted))
+        videoMetadata = scheduledVideo.videoMetadata
+        id = videoMetadata.id
+        timestamp <- Clock[IO].timestamp
+
+        // A completed video keeps these when it is queued to be downloaded again
+        _ <- transactor {
+          insertScheduledVideo(scheduledVideo)
+            .productR {
+              DoobieVideoPerceptualHashDao
+                .insert(VideoPerceptualHash(id, timestamp, videoMetadata.duration, BigInt(1), 1.second))
+            }
+            .productR(DoobieDuplicateVideoDao.insert(DuplicateVideo(id, id, timestamp)))
+        }
+
+        deleted <- fixture.batchSchedulingService.deleteById(id)
+        thumbnail <- transactor(DoobieFileResourceDao.getById(videoMetadata.thumbnail.id))
+        hashes <- transactor(DoobieVideoPerceptualHashDao.getByVideoId(id))
+        duplicate <- transactor(DoobieDuplicateVideoDao.findByVideoId(id))
+      } yield {
+        deleted.value.videoMetadata.id mustBe id
+        thumbnail mustBe None
+        hashes mustBe empty
+        duplicate mustBe None
+      }
+    }
+  }
+
   it should "delete every file of the download when downloadedBytes > 0" in runIO {
     val batchServiceProvider: BatchResourcesProvider[IO] = new ContainerBatchResourcesProvider[IO]
 
@@ -643,6 +736,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         DoobieBatchSchedulingDao,
         new DoobieWorkerDao(DoobieSchedulingDao),
         DoobieVideoMetadataDao,
+        DoobieFileResourceDao,
+        DoobieVideoPerceptualHashDao,
+        DoobieDuplicateVideoDao,
         storageConfiguration,
         RetryPolicy(RetryConfiguration.Disabled),
         RandomGenerator.eval(IO.pure(0.5))
@@ -671,6 +767,10 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         _ = (repositoryService.list)
           .expects("video-folder")
           .returning(Stream.emits((otherFiles ++ downloadFiles).map(name => s"video-folder/$name")))
+        _ = (repositoryService.delete)
+          .expects(videoWithBytes.videoMetadata.thumbnail.path)
+          .returning(IO.pure(true))
+          .once()
         _ = downloadFiles.foreach { name =>
           (repositoryService.delete).expects(s"video-folder/$name").returning(IO.pure(true)).once()
         }
@@ -724,6 +824,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         DoobieBatchSchedulingDao,
         new DoobieWorkerDao(DoobieSchedulingDao),
         DoobieVideoMetadataDao,
+        DoobieFileResourceDao,
+        DoobieVideoPerceptualHashDao,
+        DoobieDuplicateVideoDao,
         storageConfiguration,
         RetryPolicy(RetryConfiguration.Disabled),
         RandomGenerator.eval(IO.pure(0.5))
@@ -775,6 +878,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
       DoobieBatchSchedulingDao,
       new DoobieWorkerDao(DoobieSchedulingDao),
       DoobieVideoMetadataDao,
+      DoobieFileResourceDao,
+      DoobieVideoPerceptualHashDao,
+      DoobieDuplicateVideoDao,
       StorageConfiguration("video-folder", "image-folder", List.empty),
       RetryPolicy(RetryConfiguration.Disabled),
       RandomGenerator.eval(IO.pure(0.5))
@@ -807,6 +913,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         DoobieBatchSchedulingDao,
         new DoobieWorkerDao(DoobieSchedulingDao),
         DoobieVideoMetadataDao,
+        DoobieFileResourceDao,
+        DoobieVideoPerceptualHashDao,
+        DoobieDuplicateVideoDao,
         storageConfiguration,
         RetryPolicy(RetryConfiguration.Disabled),
         RandomGenerator.eval(IO.pure(0.5))
@@ -845,6 +954,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         DoobieBatchSchedulingDao,
         new DoobieWorkerDao(DoobieSchedulingDao),
         DoobieVideoMetadataDao,
+        DoobieFileResourceDao,
+        DoobieVideoPerceptualHashDao,
+        DoobieDuplicateVideoDao,
         storageConfiguration,
         RetryPolicy(RetryConfiguration.Disabled),
         RandomGenerator.eval(IO.pure(0.5))
@@ -885,6 +997,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         DoobieBatchSchedulingDao,
         new DoobieWorkerDao(DoobieSchedulingDao),
         DoobieVideoMetadataDao,
+        DoobieFileResourceDao,
+        DoobieVideoPerceptualHashDao,
+        DoobieDuplicateVideoDao,
         storageConfiguration,
         RetryPolicy(RetryConfiguration.Disabled),
         RandomGenerator.eval(IO.pure(0.5))
@@ -918,6 +1033,9 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         DoobieBatchSchedulingDao,
         new DoobieWorkerDao(DoobieSchedulingDao),
         DoobieVideoMetadataDao,
+        DoobieFileResourceDao,
+        DoobieVideoPerceptualHashDao,
+        DoobieDuplicateVideoDao,
         storageConfiguration,
         RetryPolicy(RetryConfiguration.Disabled),
         RandomGenerator.eval(IO.pure(0.5))

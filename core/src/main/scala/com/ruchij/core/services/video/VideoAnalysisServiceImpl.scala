@@ -103,8 +103,12 @@ class VideoAnalysisServiceImpl[F[_]: Async: Clock, T[_]: Monad](
       _ <-
         MonadCancelThrow[F].recoverWith {
           transaction {
+            // A deleted video may have left its thumbnail behind, which has the same ID and path. If the thumbnail is in
+            // use instead, a concurrent request added the video, and the database refuses to delete it.
             fileResourceDao
-              .insert(thumbnail)
+              .findByPath(thumbnail.path)
+              .flatMap(_.traverse_(leftover => fileResourceDao.deleteById(leftover.id)))
+              .productR(fileResourceDao.insert(thumbnail))
               .productR(videoMetadataDao.insert(videoMetadata))
           }
         } { case exception =>

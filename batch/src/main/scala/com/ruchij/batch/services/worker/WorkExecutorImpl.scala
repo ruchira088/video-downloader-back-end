@@ -239,9 +239,9 @@ class WorkExecutorImpl[F[_]: Async: Clock, T[_]](
   ): F[FileResource] =
     download(scheduledVideoDownload)
       .use { case (data, fileResourceF) =>
-        // The published progress is what refreshes last_updated_at, and a download that is not refreshed for 2
-        // minutes is marked as stale. The latest progress is therefore republished even while the downloader is
-        // quiet, such as while yt-dlp merges the downloaded formats.
+        // The published progress is what refreshes last_updated_at, so the latest progress is republished even while
+        // the downloader is quiet, such as while yt-dlp merges the downloaded formats. A download is only marked as
+        // stale when neither its progress nor its worker's heartbeat has been updated for 2 minutes.
         data
           .through(WorkExecutorImpl.sampleLatest(3 seconds, repeatUnchanged = true))
           // A failure to publish the progress, such as the message broker being briefly unavailable, must not abort

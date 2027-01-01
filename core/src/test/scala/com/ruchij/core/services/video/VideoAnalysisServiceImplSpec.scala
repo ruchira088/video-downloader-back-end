@@ -193,6 +193,7 @@ class VideoAnalysisServiceImplSpec extends AnyFlatSpec with MockFactory with Mat
         .expects(*, *)
         .returns(Resource.pure[IO, DownloadResult[IO]](downloadResult))
 
+      (fileResourceDao.findByPath).expects(*).returns(IO.pure(None)).once()
       (fileResourceDao.insert).expects(*).returns(IO.pure(1)).once()
       (videoMetadataDao.insert).expects(*).returns(IO.pure(1)).once()
 
@@ -259,6 +260,7 @@ class VideoAnalysisServiceImplSpec extends AnyFlatSpec with MockFactory with Mat
         // The mock returns a single IO that, every time it is evaluated, increments the counter
         // and then raises `dbError`. This lets us count *runtime evaluations* (which retries
         // would increase) rather than *mock invocations* (which happen once at IO construction).
+        (fileResourceDao.findByPath).expects(*).returns(IO.pure(None)).once()
         (fileResourceDao.insert)
           .expects(*)
           .returns(fileInsertEvaluations.update(_ + 1) *> IO.raiseError[Int](dbError))
@@ -346,6 +348,7 @@ class VideoAnalysisServiceImplSpec extends AnyFlatSpec with MockFactory with Mat
 
       val dbError = new RuntimeException("simulated unique-constraint violation")
 
+      (fileResourceDao.findByPath).expects(*).returns(IO.pure(None)).once()
       (fileResourceDao.insert).expects(*).returns(IO.raiseError[Int](dbError)).once()
       (videoMetadataDao.insert).expects(*).returns(IO.pure(1)).once()
 
@@ -417,6 +420,7 @@ class VideoAnalysisServiceImplSpec extends AnyFlatSpec with MockFactory with Mat
         .expects(*, *)
         .returns(Resource.pure[IO, DownloadResult[IO]](downloadResult))
 
+      (fileResourceDao.findByPath).expects(*).returns(IO.pure(None)).once()
       (fileResourceDao.insert).expects(*).returns(IO.raiseError[Int](dbError)).once()
       (videoMetadataDao.insert).expects(*).returns(IO.pure(1)).once()
 

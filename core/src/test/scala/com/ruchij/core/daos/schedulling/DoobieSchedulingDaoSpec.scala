@@ -8,6 +8,7 @@ import com.ruchij.core.daos.resource.DoobieFileResourceDao
 import com.ruchij.core.daos.resource.models.FileResource
 import com.ruchij.core.daos.scheduling.DoobieSchedulingDao
 import com.ruchij.core.daos.scheduling.models.{RangeValue, ScheduledVideoDownload, SchedulingStatus}
+import com.ruchij.core.daos.video.DoobieVideoDao
 import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.daos.videometadata.models.{CustomVideoSite, VideoMetadata}
 import com.ruchij.core.services.models.{Order, SortBy}
@@ -338,6 +339,31 @@ abstract class DoobieSchedulingDaoSpec
         ) mustBe scheduledVideoDownload
       }
     } yield (): Unit
+  }
+
+  it should "save the size of the video file as the downloaded bytes on completion" in runTest {
+    (scheduledVideoDownload, transaction) =>
+      val id = scheduledVideoDownload.videoMetadata.id
+
+      for {
+        timestamp <- Clock[IO].timestamp
+        videoFile = FileResource("video-file-id", timestamp, "/opt/video/video.mp4", MediaType.video.mp4, 50_000)
+        _ <- transaction {
+          DoobieFileResourceDao
+            .insert(videoFile)
+            .productR(DoobieVideoDao.insert(id, videoFile.id, timestamp, 0 seconds))
+        }
+
+        completed <- transaction {
+          DoobieSchedulingDao.markScheduledVideoDownloadAsComplete(id, timestamp.plusSeconds(2))
+        }
+        _ <- IO.delay { completed.value.downloadedBytes mustBe 50_000 }
+
+        // The last progress message was published before the completion, but is only handled after it
+        _ <- transaction(DoobieSchedulingDao.updateDownloadProgress(id, 40_000, timestamp.plusSeconds(1)))
+        afterLateProgress <- transaction(DoobieSchedulingDao.getById(id, None))
+        _ <- IO.delay { afterLateProgress.value.downloadedBytes mustBe 50_000 }
+      } yield (): Unit
   }
 
   it should "update the status of the scheduled video download" in runTest { (scheduledVideoDownload, transaction) =>
