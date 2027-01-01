@@ -80,6 +80,8 @@ class FallbackReconcilerSpec extends AnyFlatSpec with Matchers {
       maybeTtl: Option[FiniteDuration]
     ): IO[Boolean] = delegate.put(key, value, maybeTtl)
 
+    override def take[K: KVEncoder[IO, *], V: KVDecoder[IO, *]](key: K): IO[Option[V]] = delegate.take(key)
+
     override def remove[K: KVEncoder[IO, *]](key: K): IO[Boolean] = delegate.remove(key)
   }
 

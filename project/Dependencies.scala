@@ -58,6 +58,8 @@ object Dependencies {
 
   lazy val jbcrypt = "org.mindrot" % "jbcrypt" % "0.4"
 
+  lazy val webauthnServer = "com.yubico" % "webauthn-server-core" % "2.10.1"
+
   private val TestContainersVersion = "2.0.5"
 
   lazy val testContainers = "org.testcontainers" % "testcontainers" % TestContainersVersion
@@ -124,6 +126,21 @@ object Dependencies {
       "netty-transport-classes-epoll",
       "netty-transport-native-unix-common"
     ).map(module => "io.netty" % module % NettyVersion)
+
+  // webauthn-server-core asks for ranges of versions, which would resolve to whatever is newest on the day of the build,
+  // even an alpha release. Keep the Jackson modules on the version of jackson-databind that the other dependencies ask
+  // for, and check it when they are bumped, since these overrides win.
+  private val JacksonVersion = "2.22.4"
+
+  lazy val webauthnOverrides: Seq[ModuleID] =
+    Seq(
+      "com.fasterxml.jackson.core" % "jackson-annotations" % "2.22",
+      "com.fasterxml.jackson.core" % "jackson-core" % JacksonVersion,
+      "com.fasterxml.jackson.core" % "jackson-databind" % JacksonVersion,
+      "com.fasterxml.jackson.dataformat" % "jackson-dataformat-cbor" % JacksonVersion,
+      "com.fasterxml.jackson.datatype" % "jackson-datatype-jsr310" % JacksonVersion,
+      "com.upokecenter" % "cbor" % "4.5.6"
+    )
 
   lazy val logging: Seq[ModuleID] = Seq(scalaLogging, logbackClassic, logstashLogbackEncoder)
 

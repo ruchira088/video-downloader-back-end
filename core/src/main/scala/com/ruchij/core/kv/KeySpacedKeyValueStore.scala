@@ -14,5 +14,7 @@ class KeySpacedKeyValueStore[F[_], K <: KVStoreKey, V](keySpace: KeySpace[K, V],
 
   def put(key: K, value: V): F[Unit] = keyValueStore.put[K, V](key, value, key.maybeTtl.orElse(keySpace.maybeTtl)).void
 
+  def take(key: K): F[Option[V]] = keyValueStore.take[K, V](key)
+
   def remove(key: K): F[Unit] = keyValueStore.remove(key).void
 }

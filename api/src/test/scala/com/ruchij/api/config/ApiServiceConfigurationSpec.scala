@@ -571,4 +571,21 @@ class ApiServiceConfigurationSpec extends AnyFlatSpec with Matchers {
       configured.metricsConfiguration.port.value mustBe 9999
     }
   }
+
+  it should "use passkeys on localhost, unless a relying party ID and origins are set" in runIO {
+    val variables = RequiredVariables + ("DATABASE_URL" -> "jdbc:postgresql://postgres:5432/video-downloader")
+
+    val passkeyVariables =
+      Map("PASSKEY_RELYING_PARTY_ID" -> "videos.ruchij.com", "PASSKEY_ORIGINS" -> "https://a.example;https://b.example")
+
+    for {
+      default <- ApiServiceConfiguration.parse[IO](PackagedConfiguration(variables))
+      configured <- ApiServiceConfiguration.parse[IO](PackagedConfiguration(variables ++ passkeyVariables))
+    } yield {
+      default.authenticationConfiguration mustBe
+        AuthenticationConfiguration(30 days, "localhost", Set("https://localhost", "http://localhost:5173"))
+      configured.authenticationConfiguration mustBe
+        AuthenticationConfiguration(30 days, "videos.ruchij.com", Set("https://a.example", "https://b.example"))
+    }
+  }
 }

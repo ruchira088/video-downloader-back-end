@@ -30,6 +30,14 @@ class InMemoryKeyValueStore[F[_]: Sync] extends KeyValueStore[F] {
       maybePastValueString <- Sync[F].delay(Option(data.put(keyString, valueString)))
     } yield maybePastValueString.nonEmpty
 
+  def take[K: KVEncoder[F, *], V: KVDecoder[F, *]](key: K): F[Option[V]] =
+    for {
+      keyString <- KVEncoder[F, K].encode(key)
+
+      maybeValueString <- Sync[F].delay(Option(data.remove(keyString)))
+      maybeValue <- maybeValueString.traverse(valueString => KVDecoder[F, V].decode(valueString))
+    } yield maybeValue
+
   def remove[K: KVEncoder[F, *]](key: K): F[Boolean] =
     for {
       keyString <- KVEncoder[F, K].encode(key)

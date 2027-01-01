@@ -430,6 +430,8 @@ class FallbackRequestConsumerSpec extends AnyFlatSpec with Matchers {
           maybeTtl: Option[FiniteDuration]
         ): IO[Boolean] = down
 
+        override def take[K: KVEncoder[IO, *], V: KVDecoder[IO, *]](key: K): IO[Option[V]] = down
+
         override def remove[K: KVEncoder[IO, *]](key: K): IO[Boolean] = down
       }
 

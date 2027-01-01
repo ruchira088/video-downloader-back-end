@@ -22,6 +22,9 @@ class MeteredKeyValueStore[F[_]: Async](metrics: Metrics[F], keySpace: String, v
   ): F[InsertionResult] =
     time("put")(delegate.put[K, V](key, value, maybeTtl))
 
+  override def take[K: KVEncoder[F, *], V: KVDecoder[F, *]](key: K): F[Option[V]] =
+    time("take")(delegate.take[K, V](key))
+
   override def remove[K: KVEncoder[F, *]](key: K): F[DeletionResult] =
     time("remove")(delegate.remove[K](key))
 

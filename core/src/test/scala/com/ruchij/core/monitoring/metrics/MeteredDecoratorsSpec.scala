@@ -65,6 +65,9 @@ class MeteredDecoratorsSpec extends AnyFlatSpec with Matchers {
         maybeTtl: Option[FiniteDuration]
       ): IO[String] = IO.pure(s"ttl=$maybeTtl")
 
+      override def take[K: KVEncoder[IO, *], V: KVDecoder[IO, *]](key: K): IO[Option[V]] =
+        KVDecoder[IO, V].decode("taken").map(Some.apply)
+
       override def remove[K: KVEncoder[IO, *]](key: K): IO[Unit] = IO.unit
     }
 
@@ -73,11 +76,13 @@ class MeteredDecoratorsSpec extends AnyFlatSpec with Matchers {
     for {
       value <- keyValueStore.get[String, String]("key")
       insertion <- keyValueStore.put[String, String]("key", "value", Some(1.second))
+      taken <- keyValueStore.take[String, String]("key")
       _ <- keyValueStore.remove[String]("key")
     } yield {
       value mustBe Some("value")
+      taken mustBe Some("taken")
       insertion.toString mustBe "ttl=Some(1 second)"
-      List("get", "put", "remove").foreach { operation =>
+      List("get", "put", "take", "remove").foreach { operation =>
         timed("kv.operation", "key.space", "sessions", "operation", operation, "outcome", "success") mustBe 1
       }
     }

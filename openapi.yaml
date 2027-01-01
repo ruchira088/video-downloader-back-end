@@ -127,6 +127,239 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
 
+  /authentication/passkeys/login/options:
+    post:
+      tags:
+        - Authentication
+      summary: Start signing in with a passkey
+      description: >
+        Returns the options for navigator.credentials.get. They can be used once, within 10 minutes.
+      responses:
+        '200':
+          description: Options for the browser
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCeremonyOptions'
+
+  /authentication/passkeys/login:
+    post:
+      tags:
+        - Authentication
+      summary: Sign in with a passkey
+      description: >
+        Takes the browser's response to the options, and starts a session like a login with a password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyLoginRequest'
+      responses:
+        '201':
+          description: Login successful, authentication token created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationToken'
+          headers:
+            Set-Cookie:
+              description: Authentication cookie
+              schema:
+                type: string
+        '401':
+          description: The passkey was not accepted, or the options were already used or have expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /authentication/passkeys/registration/options:
+    post:
+      tags:
+        - Authentication
+      summary: Start adding a passkey
+      description: >
+        Returns the options for navigator.credentials.create. They can be used once, within 10 minutes. The password is
+        only needed when the user signed in more than 10 minutes ago.
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegistrationOptionsRequest'
+      responses:
+        '200':
+          description: Options for the browser
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeyCeremonyOptions'
+        '400':
+          description: The password is incorrect, or the account cannot have passkeys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The password is needed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /authentication/passkeys:
+    get:
+      tags:
+        - Authentication
+      summary: List the user's passkeys
+      description: >
+        Returns the signed-in user's passkeys
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: The user's passkeys
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PasskeysResponse'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - Authentication
+      summary: Add a passkey
+      description: >
+        Takes the browser's response to the registration options
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasskeyRegistrationRequest'
+      responses:
+        '201':
+          description: Passkey added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+        '400':
+          description: The name or the browser's response is not valid, or the options have expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The passkey has already been added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /authentication/passkeys/id/{credentialId}:
+    put:
+      tags:
+        - Authentication
+      summary: Rename a passkey
+      description: >
+        Changes the name of one of the user's passkeys
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The passkey's ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePasskeyRequest'
+      responses:
+        '200':
+          description: Passkey renamed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+        '400':
+          description: The name is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: The user does not have this passkey
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Authentication
+      summary: Remove a passkey
+      description: >
+        The passkey can no longer be used to sign in. Sessions that it started are kept.
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: credentialId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The passkey's ID
+      responses:
+        '200':
+          description: Passkey removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Passkey'
+        '401':
+          description: Not signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: The user does not have this passkey
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   # User Routes
   /users:
     post:
@@ -1086,6 +1319,93 @@ components:
           format: date-time
         user:
           $ref: '#/components/schemas/User'
+
+    PasskeyCeremonyOptions:
+      type: object
+      required:
+        - ceremonyId
+        - options
+      properties:
+        ceremonyId:
+          type: string
+        options:
+          type: object
+          description: The JSON form of the WebAuthn options
+
+    PasskeyLoginRequest:
+      type: object
+      required:
+        - ceremonyId
+        - credential
+      properties:
+        ceremonyId:
+          type: string
+        credential:
+          type: object
+          description: The JSON form of the browser's PublicKeyCredential
+
+    PasskeyRegistrationOptionsRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          format: password
+
+    PasskeyRegistrationRequest:
+      type: object
+      required:
+        - ceremonyId
+        - name
+        - credential
+      properties:
+        ceremonyId:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        credential:
+          type: object
+          description: The JSON form of the browser's PublicKeyCredential
+
+    UpdatePasskeyRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    Passkey:
+      type: object
+      required:
+        - id
+        - name
+        - createdAt
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    PasskeysResponse:
+      type: object
+      required:
+        - results
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Passkey'
 
     CreateUserRequest:
       type: object

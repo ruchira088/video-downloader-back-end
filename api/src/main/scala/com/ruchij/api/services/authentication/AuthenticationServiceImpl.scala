@@ -26,6 +26,7 @@ class AuthenticationServiceImpl[F[_]: Async: Clock: RandomGenerator.Of[Secret], 
   authSessionDuration: FiniteDuration
 )(using transaction: G ~> F)
     extends AuthenticationService[F] {
+  private val sessionIssuer = new SessionIssuer[F](keySpacedKeyValueStore, authSessionDuration)
 
   override def login(email: Email, password: Password): F[AuthenticationToken] =
     for {
@@ -42,19 +43,7 @@ class AuthenticationServiceImpl[F[_]: Async: Clock: RandomGenerator.Of[Secret], 
         if (isAuthenticated) Applicative[F].unit
         else MonadThrow[F].raiseError(AuthenticationException("Invalid password"))
 
-      timestamp <- Clock[F].timestamp
-      secret <- RandomGenerator[F, Secret].generate
-
-      authenticationToken = AuthenticationToken(
-        credentials.userId,
-        secret,
-        timestamp.plusMillis(authSessionDuration.toMillis),
-        timestamp,
-        0,
-        credentials.lastUpdatedAt
-      )
-      _ <- keySpacedKeyValueStore.put(AuthenticationTokenKey(secret), authenticationToken)
-
+      authenticationToken <- sessionIssuer.issue(credentials)
     } yield authenticationToken
 
   override def authenticate(secret: Secret): F[(AuthenticationToken, User)] =

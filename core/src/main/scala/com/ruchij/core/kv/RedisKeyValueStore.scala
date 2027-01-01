@@ -39,6 +39,15 @@ class RedisKeyValueStore[F[_]: MonadThrow](redisCommands: RedisCommands[F, Strin
       _ <- redisCommands.set(encodedKey, encodedValue, SetArgs(None, maybeTtl.map(ttl => Px(ttl))))
     } yield (): Unit
 
+  override def take[K: KVEncoder[F, *], V: KVDecoder[F, *]](key: K): F[Option[V]] =
+    for {
+      encodedKey <- KVEncoder[F, K].encode(key)
+      takenValue <- redisCommands.getDel(encodedKey)
+      value <- takenValue.flatTraverse { stringValue =>
+        KVDecoder[F, V].decode(stringValue).map(Option.apply).handleError(_ => None)
+      }
+    } yield value
+
   override def remove[K: KVEncoder[F, *]](key: K): F[Unit] =
     for {
       encodedKey <- KVEncoder[F, K].encode(key)

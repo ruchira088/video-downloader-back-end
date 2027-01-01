@@ -17,6 +17,13 @@ object DoobieKeyValueDao extends KeyValueDao[ConnectionIO] {
       .query[String]
       .option
 
+  override def take(key: String, timestamp: Instant): ConnectionIO[Option[String]] =
+    sql"""DELETE FROM key_value_store
+          WHERE store_key = $key AND (expires_at IS NULL OR expires_at > $timestamp)
+          RETURNING store_value"""
+      .query[String]
+      .option
+
   override def delete(key: String): ConnectionIO[Int] =
     sql"""DELETE FROM key_value_store WHERE store_key = $key""".update.run
 
