@@ -135,6 +135,23 @@ object DoobieSchedulingDao extends SchedulingDao[ConnectionIO] {
       .productR(OptionT(getById(id, None)))
       .value
 
+  override def rescheduleDeletedById(id: String, timestamp: Instant): ConnectionIO[Option[ScheduledVideoDownload]] =
+    // downloaded_bytes is kept, as it tells whether there are files to remove if the download is deleted again
+    sql"""
+        UPDATE scheduled_video
+          SET
+            status = ${SchedulingStatus.Queued},
+            scheduled_at = $timestamp,
+            last_updated_at = $timestamp,
+            completed_at = NULL,
+            error_id = NULL,
+            retry_count = 0,
+            retry_after = NULL
+          WHERE video_metadata_id = $id AND status = ${SchedulingStatus.Deleted}
+      """.update.run.singleUpdate
+      .productR(OptionT(getById(id, None)))
+      .value
+
   override def updateSchedulingStatus(
     from: SchedulingStatus,
     to: SchedulingStatus

@@ -2,6 +2,7 @@ package com.ruchij.api.services.asset
 
 import cats.data.NonEmptyList
 import cats.effect.IO
+import cats.effect.testkit.TestControl
 import cats.~>
 import com.ruchij.api.daos.playlist.PlaylistDao
 import com.ruchij.api.daos.playlist.models.{Playlist, PlaylistSortBy}
@@ -19,7 +20,7 @@ import com.ruchij.core.daos.video.models.{Video, VideoSiteSummary}
 import com.ruchij.core.daos.videometadata.VideoMetadataDao
 import com.ruchij.core.daos.videometadata.models.{VideoMetadata, VideoSite}
 import com.ruchij.core.exceptions.ResourceNotFoundException
-import com.ruchij.core.messaging.Publisher
+import com.ruchij.core.messaging.{BackgroundPublisher, Publisher}
 import com.ruchij.core.messaging.models.VideoWatchMetric
 import com.ruchij.core.services.models.Order
 import com.ruchij.core.services.repository.RepositoryService
@@ -313,7 +314,25 @@ class AssetServiceImplSpec extends AnyFlatSpec with Matchers {
     }
   }
 
-  "videoFile" should "return asset for admin user" in runIO {
+  "videoFile" should "return the asset while the message broker is unavailable" in runIO {
+    given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
+
+    val stuckPublisher = new StubPublisher {
+      override def publishOne(value: VideoWatchMetric): IO[Unit] = IO.never
+    }
+
+    TestControl.executeEmbed {
+      BackgroundPublisher.create[IO, VideoWatchMetric](stuckPublisher).use { publisher =>
+        createService(publisher = publisher).videoFile("file-resource-1", adminUser, None, None).timed.map {
+          case (duration, asset) =>
+            asset.fileResource.id mustBe "file-resource-1"
+            duration mustBe 0.seconds
+        }
+      }
+    }
+  }
+
+  it should "return asset for admin user" in runIO {
     given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
 
     val publisher = new StubPublisher()

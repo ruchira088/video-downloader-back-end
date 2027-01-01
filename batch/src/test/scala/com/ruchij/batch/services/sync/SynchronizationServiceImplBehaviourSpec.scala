@@ -750,6 +750,8 @@ class SynchronizationServiceImplBehaviourSpec extends AnyFlatSpec with Matchers 
       maybeSoleUserId: Option[String]
     ): IO[Option[ScheduledVideoDownload]] = notImplemented
 
+    override def rescheduleDeletedById(id: String, timestamp: Instant): IO[Option[ScheduledVideoDownload]] =
+      IO.pure(None)
     override def setErrorById(
       id: String,
       throwable: Throwable,

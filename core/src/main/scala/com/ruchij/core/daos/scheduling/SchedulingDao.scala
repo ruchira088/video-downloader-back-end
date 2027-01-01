@@ -36,6 +36,11 @@ trait SchedulingDao[F[_]] {
     maybeSoleUserId: Option[String]
   ): F[Option[ScheduledVideoDownload]]
 
+  /** Queues a download that is marked as Deleted, but has not been removed yet, as if it was newly scheduled. Returns
+    * None, without changing anything, if the download does not exist or is not marked as Deleted.
+    */
+  def rescheduleDeletedById(id: String, timestamp: Instant): F[Option[ScheduledVideoDownload]]
+
   def setErrorById(id: String, throwable: Throwable, timestamp: Instant): F[Option[ScheduledVideoDownload]]
 
   def scheduleRetry(

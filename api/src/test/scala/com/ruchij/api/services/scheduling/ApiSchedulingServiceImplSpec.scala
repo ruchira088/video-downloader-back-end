@@ -3,7 +3,7 @@ package com.ruchij.api.services.scheduling
 import cats.data.NonEmptyList
 import cats.effect.IO
 import cats.~>
-import com.ruchij.api.services.config.models.ApiConfigKey
+import com.ruchij.core.services.config.models.ApiConfigKey
 import com.ruchij.api.services.fallback.PublishingFallbackSyncRequester
 import com.ruchij.api.services.fallback.models.FallbackSyncRequest
 import com.ruchij.api.services.scheduling.models.{ScheduledVideoDeletion, ScheduledVideoResult}
@@ -137,6 +137,8 @@ class ApiSchedulingServiceImplSpec extends AnyFlatSpec with Matchers {
       maybeSoleUserId: Option[String]
     ): IO[Option[ScheduledVideoDownload]] =
       IO.pure(updateSchedulingStatusResult)
+    override def rescheduleDeletedById(id: String, timestamp: Instant): IO[Option[ScheduledVideoDownload]] =
+      IO.pure(None)
     override def setErrorById(
       id: String,
       throwable: Throwable,
@@ -792,8 +794,9 @@ class ApiSchedulingServiceImplSpec extends AnyFlatSpec with Matchers {
     given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
 
     val publisher = new StubPublisher[ScheduledVideoDownload]()
-    val schedulingDao = new StubSchedulingDao(getByIdResult =
-      (id, _) => if (id == "video-1") Some(sampleScheduledVideoDownload) else None
+    val schedulingDao = new StubSchedulingDao(
+      getByIdResult = (id, _) => if (id == "video-1") Some(sampleScheduledVideoDownload) else None,
+      updateSchedulingStatusResult = Some(sampleScheduledVideoDownload.copy(status = SchedulingStatus.Deleted))
     )
 
     val (service, _, _) = createService(scheduledVideoDownloadPublisher = publisher, schedulingDao = schedulingDao)
@@ -832,6 +835,24 @@ class ApiSchedulingServiceImplSpec extends AnyFlatSpec with Matchers {
     service.deleteById("video-1", None).error.map { error =>
       error mustBe a[ValidationException]
       error.getMessage must include("completed or downloaded")
+    }
+  }
+
+  it should "not delete a video that completes while it is being deleted" in runIO {
+    given clock: Clock[IO] = Providers.stubClock[IO](timestamp)
+
+    val publisher = new StubPublisher[ScheduledVideoDownload]()
+    val schedulingDao =
+      new StubSchedulingDao(
+        getByIdResult = (_, _) => Some(sampleScheduledVideoDownload),
+        updateSchedulingStatusResult = None
+      )
+
+    val (service, _, _) = createService(scheduledVideoDownloadPublisher = publisher, schedulingDao = schedulingDao)
+
+    service.deleteById("video-1", None).error.map { error =>
+      error mustBe a[ValidationException]
+      publisher.publishedMessages mustBe empty
     }
   }
 

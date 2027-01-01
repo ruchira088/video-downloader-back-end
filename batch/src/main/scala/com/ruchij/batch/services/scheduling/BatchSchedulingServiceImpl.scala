@@ -1,6 +1,6 @@
 package com.ruchij.batch.services.scheduling
 
-import cats.data.OptionT
+import cats.data.{NonEmptyList, OptionT}
 import cats.effect.Async
 import cats.implicits.*
 import cats.{Applicative, ApplicativeError, MonadThrow, ~>}
@@ -9,10 +9,11 @@ import com.ruchij.batch.daos.workers.WorkerDao
 import com.ruchij.core.config.StorageConfiguration
 import com.ruchij.core.daos.scheduling.SchedulingDao
 import com.ruchij.core.daos.scheduling.SchedulingDao.notFound
-import com.ruchij.core.daos.scheduling.models.{ScheduledVideoDownload, SchedulingStatus}
+import com.ruchij.core.daos.scheduling.models.{RangeValue, ScheduledVideoDownload, SchedulingStatus}
 import com.ruchij.core.daos.videometadata.VideoMetadataDao
 import com.ruchij.core.logging.Logger
 import com.ruchij.core.messaging.{PubSub, Publisher, Subscriber}
+import com.ruchij.core.services.models.{Order, SortBy}
 import com.ruchij.core.services.repository.RepositoryService
 import com.ruchij.core.services.scheduling.models.{DownloadProgress, WorkerStatusUpdate}
 import com.ruchij.core.types.{Clock, RandomGenerator}
@@ -37,6 +38,8 @@ class BatchSchedulingServiceImpl[F[_]: Async: Clock, T[_]: MonadThrow](
     extends BatchSchedulingService[F] {
 
   private val logger = Logger[BatchSchedulingServiceImpl[F, T]]
+
+  private val PendingDeletionsPageSize = 100
 
   override val acquireTask: OptionT[F, ScheduledVideoDownload] =
     OptionT.liftF(Clock[F].timestamp).flatMapF { timestamp =>
@@ -178,23 +181,47 @@ class BatchSchedulingServiceImpl[F[_]: Async: Clock, T[_]: MonadThrow](
       .getOrElseF(ApplicativeError[F, Throwable].raiseError(notFound(id)))
       .flatTap(scheduledVideoDownloadPubSub.publishOne)
 
-  override def deleteById(id: String): F[ScheduledVideoDownload] =
+  override val pendingDeletions: F[Seq[ScheduledVideoDownload]] =
+    transaction {
+      schedulingDao.search(
+        None,
+        None,
+        RangeValue.all[FiniteDuration],
+        RangeValue.all[Long],
+        0,
+        PendingDeletionsPageSize,
+        SortBy.Date,
+        Order.Ascending,
+        Some(NonEmptyList.of(SchedulingStatus.Deleted)),
+        None,
+        None
+      )
+    }
+
+  override def deleteById(id: String): F[Option[ScheduledVideoDownload]] =
     logger
       .info[F](s"Deleting ScheduledVideoDownload with id=$id")
       .productR {
         OptionT {
           transaction {
-            OptionT(schedulingDao.getById(id, None)).productL {
-              OptionT.liftF {
-                workerDao
-                  .clearScheduledVideoDownload(id)
-                  .productR(schedulingDao.deleteById(id))
-                  .productR(videoMetadataDao.deleteById(id))
+            OptionT(batchSchedulingDao.lockStatusById(id))
+              .filter(_ == SchedulingStatus.Deleted)
+              .productR(OptionT(schedulingDao.getById(id, None)))
+              .productL {
+                OptionT.liftF {
+                  workerDao
+                    .clearScheduledVideoDownload(id)
+                    .productR(schedulingDao.deleteById(id))
+                    .productR(videoMetadataDao.deleteById(id))
+                }
               }
-            }.value
+              .value
           }
-        }.getOrElseF(ApplicativeError[F, Throwable].raiseError(notFound(id)))
-          .flatTap { scheduledVideoDownload =>
+        }
+          .flatTapNone {
+            logger.info[F](s"Not deleting id=$id, as it has already been removed or has been scheduled again")
+          }
+          .semiflatTap { scheduledVideoDownload =>
             if (scheduledVideoDownload.downloadedBytes > 0) {
               logger
                 .info[F](s"Deleting video file for ScheduledVideoDownload with id=$id")
@@ -215,6 +242,7 @@ class BatchSchedulingServiceImpl[F[_]: Async: Clock, T[_]: MonadThrow](
 
             } else Applicative[F].unit
           }
+          .value
       }
 
 }

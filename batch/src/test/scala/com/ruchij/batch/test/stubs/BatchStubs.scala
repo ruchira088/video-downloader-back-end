@@ -60,7 +60,9 @@ object BatchStubs {
 
     override def publishScheduledVideoDownload(id: String): IO[ScheduledVideoDownload] = IO.pure(scheduledVideoDownload)
 
-    override def deleteById(id: String): IO[ScheduledVideoDownload] = IO.pure(scheduledVideoDownload)
+    override val pendingDeletions: IO[Seq[ScheduledVideoDownload]] = IO.pure(Seq.empty)
+
+    override def deleteById(id: String): IO[Option[ScheduledVideoDownload]] = IO.pure(Some(scheduledVideoDownload))
 
     override def updateSchedulingStatus(from: SchedulingStatus, to: SchedulingStatus): IO[Seq[ScheduledVideoDownload]] =
       IO.pure(Seq.empty)

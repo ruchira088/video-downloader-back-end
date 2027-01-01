@@ -12,6 +12,7 @@ import com.ruchij.batch.services.detection.BatchDuplicateDetectionService
 import com.ruchij.batch.services.scheduler.Scheduler.PausedVideoDownload
 import com.ruchij.batch.services.scheduler.SchedulerImpl.{
   ClaimedStatuses,
+  MissedMessagesCheckPeriod,
   OwnedStatuses,
   StreamRestartDelay,
   VideoWatchMetricMaxRetries,
@@ -53,6 +54,7 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
   videoWatchMetricsSubscriber: Subscriber[F, VideoWatchMetric],
   scanForVideosCommandSubscriber: Subscriber[F, ScanVideosCommand],
   passwordResetEmails: Stream[F, Unit],
+  requestedWorkerStatus: F[Option[WorkerStatus]],
   workerDao: WorkerDao[T],
   messageDao: MessageDao[T],
   maybeMessageTransaction: Option[T ~> F],
@@ -246,6 +248,14 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
         }
       }
       .concurrently {
+        restartOnFailure("Missed deletions check")(publishPendingDeletionsToTopic(scheduledVideoDownloadsTopic))
+      }
+      .concurrently {
+        restartOnFailure("Missed worker status updates check") {
+          publishRequestedWorkerStatusToTopic(workerStatusUpdatesTopic)
+        }
+      }
+      .concurrently {
         restartOnFailure("Scan videos commands subscription") {
           publishScanForVideosCommandsToTopic(scanVideosCommandTopic)
         }
@@ -308,7 +318,7 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
 
   private def performScheduledVideoDeletions(
     scheduledVideoDownloadUpdates: Stream[F, ScheduledVideoDownload]
-  ): Stream[F, ScheduledVideoDownload] =
+  ): Stream[F, Option[ScheduledVideoDownload]] =
     scheduledVideoDownloadUpdates
       .filter { scheduledVideoDownload =>
         scheduledVideoDownload.status == SchedulingStatus.Deleted
@@ -326,24 +336,29 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
   private def updateWorkersAndScheduledVideoDownloads(
     workerStatusUpdates: Stream[F, WorkerStatusUpdate]
   ): Stream[F, Seq[Worker]] =
-    workerStatusUpdates.evalMap { workerStatusUpdate =>
-      val updateScheduledVideoDownloads: F[Seq[ScheduledVideoDownload]] =
-        workerStatusUpdate.workerStatus match {
-          case WorkerStatus.Paused =>
-            batchSchedulingService.updateSchedulingStatus(SchedulingStatus.Active, SchedulingStatus.WorkersPaused)
+    workerStatusUpdates.evalMap(workerStatusUpdate => applyWorkerStatus(workerStatusUpdate.workerStatus))
 
-          case WorkerStatus.Available =>
-            batchSchedulingService.updateSchedulingStatus(SchedulingStatus.WorkersPaused, SchedulingStatus.Queued)
+  private def applyWorkerStatus(workerStatus: WorkerStatus): F[Seq[Worker]] = {
+    val updateScheduledVideoDownloads: F[Seq[ScheduledVideoDownload]] =
+      workerStatus match {
+        case WorkerStatus.Paused =>
+          batchSchedulingService.updateSchedulingStatus(SchedulingStatus.Active, SchedulingStatus.WorkersPaused)
 
-          case _ => Applicative[F].pure(Seq.empty[ScheduledVideoDownload])
-        }
+        case WorkerStatus.Available =>
+          batchSchedulingService.updateSchedulingStatus(SchedulingStatus.WorkersPaused, SchedulingStatus.Queued)
 
-      logFailure(s"Unable to apply the worker status update to ${workerStatusUpdate.workerStatus}") {
-        updateScheduledVideoDownloads.productR {
-          transaction(workerDao.updateWorkerStatuses(workerStatusUpdate.workerStatus))
-        }
-      }.map(_.getOrElse(Seq.empty))
-    }
+        case _ => Applicative[F].pure(Seq.empty[ScheduledVideoDownload])
+      }
+
+    logFailure(s"Unable to apply the worker status update to $workerStatus") {
+      updateScheduledVideoDownloads.productR {
+        transaction(workerDao.updateWorkerStatuses(workerStatus))
+      }
+    }.map(_.getOrElse(Seq.empty))
+  }
+
+  private val fetchRequestedWorkerStatus: F[Option[WorkerStatus]] =
+    logFailure("Unable to fetch the requested worker status")(requestedWorkerStatus).map(_.flatten)
 
   private def performWorkDuringWorkPeriod(
     worker: Worker,
@@ -460,6 +475,23 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
       batchSchedulingService.subscribeToWorkerStatusUpdates(s"batch-scheduler-$instanceId")
     }
 
+  // The messages that are sent while batch is not running, or is not connected to the message broker, are never
+  // received. The deletions and the worker status are saved by the API too, so the ones that were missed are picked up
+  // here, and are handled in the same way as the messages.
+  private def publishPendingDeletionsToTopic(topic: Topic[F, ScheduledVideoDownload]): Stream[F, Unit] =
+    Stream
+      .fixedDelay[F](MissedMessagesCheckPeriod)
+      .evalMap(_ => logFailure("Unable to fetch the pending deletions")(batchSchedulingService.pendingDeletions))
+      .flatMap(pendingDeletions => Stream.emits(pendingDeletions.getOrElse(Seq.empty)))
+      .foreach(pendingDeletion => topic.publish1(pendingDeletion).void)
+
+  private def publishRequestedWorkerStatusToTopic(topic: Topic[F, WorkerStatusUpdate]): Stream[F, Unit] =
+    Stream
+      .fixedDelay[F](MissedMessagesCheckPeriod)
+      .evalMap(_ => fetchRequestedWorkerStatus)
+      .unNone
+      .foreach(workerStatus => topic.publish1(WorkerStatusUpdate(workerStatus)).void)
+
   private def publishScanForVideosCommandsToTopic(topic: Topic[F, ScanVideosCommand]): Stream[F, Unit] =
     topic.publish {
       scanForVideosCommandSubscriber
@@ -553,6 +585,8 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
       .info[F]("Batch initialization started")
       .productR(initWorkers)
       .flatMap(count => logger.info[F](s"New workers created: $count"))
+      // Before any worker is given a download, in case the workers were paused while batch was not running
+      .productR(fetchRequestedWorkerStatus.flatMap(_.traverse_(applyWorkerStatus)))
       .productL(logger.info[F]("Batch initialization completed"))
 }
 
@@ -566,6 +600,8 @@ object SchedulerImpl {
   private val OwnedStatuses: Set[SchedulingStatus] = ClaimedStatuses + SchedulingStatus.Downloaded
 
   private val StreamRestartDelay: FiniteDuration = 10 seconds
+
+  private val MissedMessagesCheckPeriod: FiniteDuration = 30 seconds
 
   private val VideoWatchMetricMaxRetries = 3
   private val VideoWatchMetricRetryBaseDelay: FiniteDuration = 1 second

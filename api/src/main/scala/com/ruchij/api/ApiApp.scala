@@ -18,8 +18,6 @@ import com.ruchij.api.services.authentication.*
 import com.ruchij.api.services.authentication.models.AuthenticationToken
 import com.ruchij.api.services.authentication.models.AuthenticationToken.AuthenticationKeySpace
 import com.ruchij.api.services.background.BackgroundServiceImpl
-import com.ruchij.api.services.config.models.ApiConfigKey
-import com.ruchij.api.services.config.models.ApiConfigKey.ApiConfigKeySpace
 import com.ruchij.api.services.detection.ApiDuplicateDetectionServiceImpl
 import com.ruchij.api.services.fallback.aws.{FallbackSyncAwsClients, SqsFallbackSyncTransport}
 import com.ruchij.api.services.fallback.models.FallbackSyncRequest
@@ -60,11 +58,13 @@ import com.ruchij.core.kv.codecs.KVDecoder.given
 import com.ruchij.core.kv.codecs.KVEncoder.given
 import com.ruchij.core.kv.{KeySpacedKeyValueStore, KeyValueStore, RedisKeyValueStore}
 import com.ruchij.core.logging.Logger
-import com.ruchij.core.messaging.PubSub
+import com.ruchij.core.messaging.{BackgroundPublisher, PubSub}
 import com.ruchij.core.messaging.models.{PasswordResetRequested, VideoWatchMetric}
 import com.ruchij.core.monitoring.Sentry
 import com.ruchij.core.monitoring.metrics.*
 import com.ruchij.core.services.cli.CliCommandRunnerImpl
+import com.ruchij.core.services.config.models.ApiConfigKey
+import com.ruchij.core.services.config.models.ApiConfigKey.ApiConfigKeySpace
 import com.ruchij.core.services.config.models.SharedConfigKey
 import com.ruchij.core.services.config.models.SharedConfigKey.SharedConfigKeySpace
 import com.ruchij.core.services.config.{ConfigurationService, ConfigurationServiceImpl}
@@ -143,7 +143,8 @@ object ApiApp extends IOApp {
       scheduledVideoDeletionPubSub <- pubSubProvider.pubSub[ScheduledVideoDeletion]
       healthCheckPubSub <- pubSubProvider.pubSub[HealthCheckMessage]
       passwordResetPublisher <- pubSubProvider.pubSub[PasswordResetRequested]
-      videoWatchMetricsPublisher <- pubSubProvider.pubSub[VideoWatchMetric]
+      // Videos must keep playing while the message broker is slow or unavailable
+      videoWatchMetricsPublisher <- pubSubProvider.pubSub[VideoWatchMetric].flatMap(BackgroundPublisher.create(_))
       workerStatusUpdatePublisher <- pubSubProvider.pubSub[WorkerStatusUpdate]
       scanVideoCommandPublisher <- pubSubProvider.pubSub[ScanVideosCommand]
       dispatcher <- Dispatcher.parallel[F]

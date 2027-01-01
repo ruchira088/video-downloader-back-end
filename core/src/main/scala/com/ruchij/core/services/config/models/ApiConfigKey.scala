@@ -1,9 +1,9 @@
-package com.ruchij.api.services.config.models
+package com.ruchij.core.services.config.models
 
 import com.ruchij.core.daos.workers.models.WorkerStatus
 import com.ruchij.core.kv.keys.{KVStoreKey, KeySpace}
-import com.ruchij.core.services.config.models.ConfigKey
 
+/** Configuration that is written by the API, and read by the API and batch */
 sealed trait ApiConfigKey[A] extends ConfigKey with KVStoreKey
 
 object ApiConfigKey {

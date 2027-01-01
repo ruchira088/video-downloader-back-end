@@ -564,12 +564,20 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
       val fixture = createTestFixture()
 
       for {
-        scheduledVideo <- DataGenerators.scheduledVideoDownload[IO].generate
+        scheduledVideo <- DataGenerators
+          .scheduledVideoDownload[IO]
+          .generate
+          .map(_.copy(status = SchedulingStatus.Deleted))
         _ <- transactor(insertScheduledVideo(scheduledVideo))
+
+        pendingDeletions <- fixture.batchSchedulingService.pendingDeletions
+        _ <- IO.delay {
+          pendingDeletions.map(_.videoMetadata.id) mustBe List(scheduledVideo.videoMetadata.id)
+        }
 
         deleted <- fixture.batchSchedulingService.deleteById(scheduledVideo.videoMetadata.id)
         _ <- IO.delay {
-          deleted.videoMetadata.id mustBe scheduledVideo.videoMetadata.id
+          deleted.value.videoMetadata.id mustBe scheduledVideo.videoMetadata.id
         }
 
         // Verify it's deleted
@@ -583,7 +591,7 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
     }
   }
 
-  it should "raise an error for non-existent video" in runIO {
+  it should "only delete a scheduled video download that is marked as Deleted" in runIO {
     val batchServiceProvider: BatchResourcesProvider[IO] = new ContainerBatchResourcesProvider[IO]
 
     batchServiceProvider.transactor.use { transactor =>
@@ -591,15 +599,25 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
 
       val fixture = createTestFixture()
 
-      fixture.batchSchedulingService
-        .deleteById("non-existent-id")
-        .attempt
-        .flatMap { result =>
-          IO.delay {
-            result.isLeft mustBe true
-            result.left.toOption.value mustBe a[ResourceNotFoundException]
-          }
-        }
+      for {
+        scheduledVideo <- DataGenerators
+          .scheduledVideoDownload[IO]
+          .generate
+          .map(_.copy(status = SchedulingStatus.Queued))
+        id = scheduledVideo.videoMetadata.id
+        _ <- transactor(insertScheduledVideo(scheduledVideo))
+
+        // Such as when the video is scheduled again before its deletion message is handled
+        notDeleted <- fixture.batchSchedulingService.deleteById(id)
+        nonExistent <- fixture.batchSchedulingService.deleteById("non-existent-id")
+        pendingDeletions <- fixture.batchSchedulingService.pendingDeletions
+        existing <- transactor(DoobieSchedulingDao.getById(id, None))
+      } yield {
+        notDeleted mustBe None
+        nonExistent mustBe None
+        pendingDeletions mustBe empty
+        existing.value.status mustBe SchedulingStatus.Queued
+      }
     }
   }
 
@@ -632,7 +650,10 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
 
       for {
         scheduledVideo <- DataGenerators.scheduledVideoDownload[IO].generate
-        videoWithBytes = scheduledVideo.copy(downloadedBytes = 1024L) // Set downloaded bytes > 0
+        videoWithBytes = scheduledVideo.copy(
+          status = SchedulingStatus.Deleted,
+          downloadedBytes = 1024L
+        ) // Set downloaded bytes > 0
         _ <- transactor(insertScheduledVideo(videoWithBytes))
         timestamp <- Clock[IO].timestamp
         _ <- transactor(DoobieSchedulingDao.updateDownloadProgress(videoWithBytes.videoMetadata.id, 1024L, timestamp))
@@ -656,7 +677,7 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
 
         deleted <- batchSchedulingService.deleteById(videoWithBytes.videoMetadata.id)
         _ <- IO.delay {
-          deleted.videoMetadata.id mustBe videoWithBytes.videoMetadata.id
+          deleted.value.videoMetadata.id mustBe videoWithBytes.videoMetadata.id
         }
       } yield ()
     }

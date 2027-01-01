@@ -44,5 +44,11 @@ trait BatchSchedulingService[F[_]] {
 
   def publishScheduledVideoDownload(id: String): F[ScheduledVideoDownload]
 
-  def deleteById(id: String): F[ScheduledVideoDownload]
+  /** The scheduled video downloads that are marked as Deleted, but have not been removed yet */
+  val pendingDeletions: F[Seq[ScheduledVideoDownload]]
+
+  /** Removes a scheduled video download that is marked as Deleted, and its files. Returns None, without removing
+    * anything, if it has already been removed or has been scheduled again.
+    */
+  def deleteById(id: String): F[Option[ScheduledVideoDownload]]
 }

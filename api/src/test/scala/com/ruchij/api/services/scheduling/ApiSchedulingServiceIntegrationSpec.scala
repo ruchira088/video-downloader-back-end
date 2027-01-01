@@ -6,8 +6,8 @@ import cats.~>
 import com.ruchij.api.daos.user.DoobieUserDao
 import com.ruchij.api.daos.user.models.{Email, Role, User}
 import com.ruchij.api.exceptions.AuthorizationException
-import com.ruchij.api.services.config.models.ApiConfigKey
-import com.ruchij.api.services.config.models.ApiConfigKey.ApiConfigKeySpace
+import com.ruchij.core.services.config.models.ApiConfigKey
+import com.ruchij.core.services.config.models.ApiConfigKey.ApiConfigKeySpace
 import com.ruchij.api.services.fallback.FallbackSyncRequester
 import com.ruchij.api.services.fallback.FallbackSyncStubs.RecordingPublisher
 import com.ruchij.api.services.scheduling.models.ScheduledVideoDeletion
@@ -176,26 +176,68 @@ class ApiSchedulingServiceIntegrationSpec extends AnyFlatSpec with Matchers with
           published <- fixture.scheduledVideoDownloads.messages
           deletions <- fixture.scheduledVideoDeletions.messages
           permissions <- fixture.transaction(DoobieVideoPermissionDao.find(None, Some(sharedId)))
+          status <- fixture.status(sharedId)
         } yield {
           deleted.status mustBe SchedulingStatus.Deleted
+          // Batch finds the deletion in the database if it misses the message
+          status mustBe Some(SchedulingStatus.Deleted)
           published mustBe List(deleted)
           deletions mustBe List(ScheduledVideoDeletion(deleted, List(ApiTestData.NormalUser.id, OtherUser.id).sorted))
           permissions mustBe empty
         }
     }
 
-    it should "not publish a deletion when a user removes the video from their own downloads" in runTest(provider) {
+    it should "be able to be requested again until batch has removed the video" in runTest(provider) { fixture =>
+      for {
+        _ <- fixture.service.deleteById(sharedId, None)
+        deletedAgain <- fixture.service.deleteById(sharedId, None)
+      } yield deletedAgain.status mustBe SchedulingStatus.Deleted
+    }
+
+    it should "not delete a completed video" in runTest(provider) { fixture =>
+      for {
+        error <- fixture.service.deleteById(completedId, None).error
+        status <- fixture.status(completedId)
+        permissions <- fixture.transaction(DoobieVideoPermissionDao.find(None, Some(completedId)))
+      } yield {
+        error mustBe a[ValidationException]
+        status mustBe Some(SchedulingStatus.Completed)
+        permissions.map(_.userId) mustBe List(ApiTestData.NormalUser.id)
+      }
+    }
+
+    s"schedule ($databaseName)" should "queue a deleted video that batch has not removed yet" in runTest(provider) {
       fixture =>
         for {
-          _ <- fixture.service.deleteById(sharedId, AsNormalUser)
+          deleted <- fixture.service.deleteById(ownId, None)
+          result <- fixture.service.schedule(deleted.videoMetadata.url, OtherUser.id)
+          stored <- fixture.transaction(DoobieSchedulingDao.getById(ownId, Some(OtherUser.id)))
+          permissions <- fixture.transaction(DoobieVideoPermissionDao.find(None, Some(ownId)))
           published <- fixture.scheduledVideoDownloads.messages
-          deletions <- fixture.scheduledVideoDeletions.messages
-          permissions <- fixture.transaction(DoobieVideoPermissionDao.find(None, Some(sharedId)))
         } yield {
-          published mustBe empty
-          deletions mustBe empty
+          result.isNew mustBe true
+          stored mustBe Some(result.scheduledVideoDownload)
+          result.scheduledVideoDownload.status mustBe SchedulingStatus.Queued
+          // Fallback sync treats a video as scheduled again only if it was scheduled after its deletion
+          result.scheduledVideoDownload.scheduledAt.isAfter(deleted.lastUpdatedAt) mustBe true
           permissions.map(_.userId) mustBe List(OtherUser.id)
+          published.map(_.status) mustBe List(SchedulingStatus.Deleted, SchedulingStatus.Queued)
         }
+    }
+
+    s"deleteById ($databaseName)" should "not publish a deletion when a user removes the video from their own downloads" in runTest(
+      provider
+    ) { fixture =>
+      for {
+        _ <- fixture.service.deleteById(sharedId, AsNormalUser)
+        published <- fixture.scheduledVideoDownloads.messages
+        deletions <- fixture.scheduledVideoDeletions.messages
+        permissions <- fixture.transaction(DoobieVideoPermissionDao.find(None, Some(sharedId)))
+      } yield {
+        published mustBe empty
+        deletions mustBe empty
+        permissions.map(_.userId) mustBe List(OtherUser.id)
+      }
     }
   }
 }

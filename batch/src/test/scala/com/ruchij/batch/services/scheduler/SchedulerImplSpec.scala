@@ -4,6 +4,7 @@ import cats.arrow.FunctionK
 import cats.data.OptionT
 import cats.effect.IO
 import cats.effect.testkit.TestControl
+import cats.implicits.*
 import cats.{Foldable, Functor, ~>}
 import com.ruchij.batch.config.WorkerConfiguration
 import com.ruchij.batch.daos.workers.WorkerDao
@@ -72,7 +73,9 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
       )
     }
 
-    override def deleteById(id: String): IO[ScheduledVideoDownload] = {
+    override val pendingDeletions: IO[Seq[ScheduledVideoDownload]] = IO.pure(Seq.empty)
+
+    override def deleteById(id: String): IO[Option[ScheduledVideoDownload]] = {
       deletedIds = deletedIds :+ id
       IO.raiseError(new NotImplementedError("deleteById stub"))
     }
@@ -540,7 +543,8 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
     synchronizationService: SynchronizationService[IO] = new StubSynchronizationService,
     batchVideoService: BatchVideoService[IO] = new StubBatchVideoService,
     videoWatchMetricsSubscriber: Subscriber[IO, VideoWatchMetric] = new StubVideoWatchMetricsSubscriber,
-    scanForVideosCommandSubscriber: Subscriber[IO, ScanVideosCommand] = new StubScanForVideosCommandSubscriber
+    scanForVideosCommandSubscriber: Subscriber[IO, ScanVideosCommand] = new StubScanForVideosCommandSubscriber,
+    requestedWorkerStatus: IO[Option[WorkerStatus]] = IO.none
   )(using clock: Clock[IO]): SchedulerImpl[IO, IO] = {
     new SchedulerImpl[IO, IO](
       batchSchedulingService = batchSchedulingService,
@@ -552,6 +556,7 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
       videoWatchMetricsSubscriber = videoWatchMetricsSubscriber,
       scanForVideosCommandSubscriber = scanForVideosCommandSubscriber,
       passwordResetEmails = fs2.Stream.empty,
+      requestedWorkerStatus = requestedWorkerStatus,
       workerDao = workerDao,
       messageDao = new StubMessageDao,
       maybeMessageTransaction = maybeMessageTransaction,
@@ -728,6 +733,37 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
     scheduler.init.map { _ =>
       workerDao.workers.size mustBe 10
       workerDao.workers.map(_.id).toSet mustBe Range(0, 10).map(Worker.workerIdFromIndex).toSet
+    }
+  }
+
+  it should "apply a worker pause that was requested while batch was not running" in runIO {
+    given clock: Clock[IO] = defaultClock
+    val workerDao = new StubWorkerDao
+    val batchSchedulingService = new StubBatchSchedulingService()
+
+    createScheduler(
+      workerDao,
+      batchSchedulingService = batchSchedulingService,
+      requestedWorkerStatus = IO.pure(Some(WorkerStatus.Paused))
+    ).init.map { _ =>
+      // The workers are created first, so that they are paused too
+      workerDao.workers.size mustBe 2
+      workerDao.allStatusUpdates mustBe List(WorkerStatus.Paused)
+      batchSchedulingService.bulkStatusUpdates mustBe List((SchedulingStatus.Active, SchedulingStatus.WorkersPaused))
+    }
+  }
+
+  it should "leave the workers as they are when the requested worker status is not set or cannot be fetched" in runIO {
+    given clock: Clock[IO] = defaultClock
+
+    List[IO[Option[WorkerStatus]]](IO.none, IO.raiseError(new RuntimeException("Redis is down"))).traverse_ {
+      requestedWorkerStatus =>
+        val workerDao = new StubWorkerDao
+
+        createScheduler(workerDao, requestedWorkerStatus = requestedWorkerStatus).init.map { _ =>
+          workerDao.workers.size mustBe 2
+          workerDao.allStatusUpdates mustBe empty
+        }
     }
   }
 
@@ -1336,8 +1372,8 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
           createScheduledVideoDownload("deleted-2", SchedulingStatus.Deleted)
         )
       ) {
-        override def deleteById(id: String): IO[ScheduledVideoDownload] =
-          super.deleteById(id).handleError(_ => createScheduledVideoDownload(id, SchedulingStatus.Deleted))
+        override def deleteById(id: String): IO[Option[ScheduledVideoDownload]] =
+          super.deleteById(id).handleError(_ => Some(createScheduledVideoDownload(id, SchedulingStatus.Deleted)))
       }
 
     val scheduler = createScheduler(new StubWorkerDao, batchSchedulingService = batchSchedulingService)
@@ -1363,6 +1399,75 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
 
     TestControl.executeEmbed(scheduler.run.interruptAfter(3.seconds).compile.drain).map { _ =>
       batchSchedulingService.deletedIds mustBe List("failing-deletion", "next-deletion")
+    }
+  }
+
+  // The subscriptions stay open, as in production. The scheduler's topics are closed when a subscription ends.
+
+  /** Downloads for longer than it takes to check for missed messages, unless it is interrupted */
+  private def longDownload(video: Video): StubWorkExecutor =
+    new StubWorkExecutor((_, interrupt) =>
+      IO.race(interrupt.head.compile.drain, IO.sleep(10.minutes)).flatMap {
+        case Left(_) => IO.raiseError(PausedVideoDownload)
+        case Right(_) => IO.pure(video)
+      }
+    )
+
+  it should "interrupt and delete a download whose deletion message was missed" in runIO {
+    val batchSchedulingService = new StubBatchSchedulingService(Stream.never[IO], Stream.never[IO]) {
+      override val pendingDeletions: IO[Seq[ScheduledVideoDownload]] =
+        virtualClock.timestamp.map { timestamp =>
+          if (deletedIds.isEmpty)
+            Seq(interruptibleTask.copy(status = SchedulingStatus.Deleted, lastUpdatedAt = timestamp))
+          else Seq.empty
+        }
+    }
+    batchSchedulingService.acquiredTasks = List(interruptibleTask)
+
+    val workerDao = new StubWorkerDao
+    workerDao.workers = List(availableWorker())
+
+    val scheduler =
+      createScheduler(
+        workerDao,
+        createWorkerConfiguration(maxConcurrentDownloads = 1),
+        batchSchedulingService = batchSchedulingService,
+        workExecutor = longDownload(createTestVideo(interruptibleTask.videoMetadata.id))
+      )(using virtualClock)
+
+    TestControl.executeEmbed(scheduler.run.interruptAfter(70.seconds).compile.toList).map { downloaded =>
+      downloaded mustBe empty
+      batchSchedulingService.deletedIds mustBe List(interruptibleTask.videoMetadata.id)
+      workerDao.releasedWorkers must contain("worker-00")
+      batchSchedulingService.erroredTasks mustBe empty
+    }
+  }
+
+  it should "pause the active download and the workers when the pause message was missed" in runIO {
+    val batchSchedulingService = new StubBatchSchedulingService(Stream.never[IO], Stream.never[IO])
+    batchSchedulingService.acquiredTasks = List(interruptibleTask)
+
+    val workerDao = new StubWorkerDao
+    workerDao.workers = List(availableWorker())
+
+    // The first check fails, which must not stop the later ones
+    val flakyWorkerStatus = new FlakyCall(failures = 1)
+
+    val scheduler =
+      createScheduler(
+        workerDao,
+        createWorkerConfiguration(maxConcurrentDownloads = 1),
+        batchSchedulingService = batchSchedulingService,
+        workExecutor = longDownload(createTestVideo(interruptibleTask.videoMetadata.id)),
+        requestedWorkerStatus = flakyWorkerStatus(IO.pure(Some(WorkerStatus.Paused)))
+      )(using virtualClock)
+
+    TestControl.executeEmbed(scheduler.run.interruptAfter(70.seconds).compile.toList).map { downloaded =>
+      downloaded mustBe empty
+      workerDao.allStatusUpdates mustBe List(WorkerStatus.Paused)
+      workerDao.releasedWorkers must contain("worker-00")
+      batchSchedulingService.bulkStatusUpdates mustBe List((SchedulingStatus.Active, SchedulingStatus.WorkersPaused))
+      batchSchedulingService.erroredTasks mustBe empty
     }
   }
 }

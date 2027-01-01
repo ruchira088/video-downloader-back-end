@@ -36,6 +36,7 @@ import com.ruchij.core.daos.title.DoobieVideoTitleDao
 import com.ruchij.core.daos.video.DoobieVideoDao
 import com.ruchij.core.daos.videometadata.DoobieVideoMetadataDao
 import com.ruchij.core.daos.videowatchhistory.DoobieVideoWatchHistoryDao
+import com.ruchij.core.kv.codecs.KVDecoder.given
 import com.ruchij.core.kv.codecs.KVEncoder.given
 import com.ruchij.core.kv.{KeySpacedKeyValueStore, RedisKeyValueStore}
 import com.ruchij.core.logging.Logger
@@ -45,7 +46,8 @@ import com.ruchij.core.monitoring.Sentry
 import com.ruchij.core.monitoring.metrics.*
 import com.ruchij.core.services.cli.CliCommandRunnerImpl
 import com.ruchij.core.services.config.ConfigurationServiceImpl
-import com.ruchij.core.services.config.models.SharedConfigKey
+import com.ruchij.core.services.config.models.{ApiConfigKey, SharedConfigKey}
+import com.ruchij.core.services.config.models.ApiConfigKey.ApiConfigKeySpace
 import com.ruchij.core.services.config.models.SharedConfigKey.SharedConfigKeySpace
 import com.ruchij.core.services.download.Http4sDownloadService
 import com.ruchij.core.services.hashing.{MurmurHash3Service, PerceptualHashingServiceImpl}
@@ -272,6 +274,13 @@ object BatchApp extends IOApp {
             )
           )
 
+          apiConfigurationService = new ConfigurationServiceImpl[F, ApiConfigKey, ApiConfigKey[?]](
+            new KeySpacedKeyValueStore(
+              ApiConfigKeySpace,
+              new MeteredKeyValueStore[F](metrics, ApiConfigKeySpace.name, keyValueStore)
+            )
+          )
+
           synchronizationService = withTransaction("video-sync") {
             new SynchronizationServiceImpl[F, repositoryService.BackedType, ConnectionIO](
               repositoryService,
@@ -320,6 +329,7 @@ object BatchApp extends IOApp {
               videoWatchMetricsSubscriber,
               scanForVideosCommandSubscriber,
               passwordResetEmails,
+              apiConfigurationService.get(ApiConfigKey.WorkerStatus),
               workerDao,
               DoobieMessageDao,
               pubSubProvider.messageTransaction,
