@@ -48,7 +48,7 @@ class SesEmailServiceSpec extends AnyFlatSpec with Matchers {
           )
           .use { mail =>
             mail
-              .send("recipient@example.org", "Reset password", "Here’s your link")
+              .send("recipient@example.org", "Reset password", EmailBody("Here’s your link", "<p>Here’s your link</p>"))
               .attempt
               .flatMap(result => calls.get.map(result -> _))
           }
@@ -68,6 +68,9 @@ class SesEmailServiceSpec extends AnyFlatSpec with Matchers {
       json.downField("Destination").get[List[String]]("ToAddresses") mustBe Right(List("recipient@example.org"))
       val simple = json.downField("Content").downField("Simple")
       simple.downField("Subject").get[String]("Data") mustBe Right("Reset password")
+      val html = simple.downField("Body").downField("Html")
+      html.get[String]("Charset") mustBe Right("UTF-8")
+      html.get[String]("Data") mustBe Right("<p>Here’s your link</p>")
       val text = simple.downField("Body").downField("Text")
       text.get[String]("Charset") mustBe Right("UTF-8")
       text.get[String]("Data") mustBe Right("Here’s your link")

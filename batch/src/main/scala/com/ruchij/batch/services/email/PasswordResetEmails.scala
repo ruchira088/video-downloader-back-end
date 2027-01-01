@@ -16,10 +16,30 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.UUID
 import scala.concurrent.duration.*
+import scala.io.Source
+import scala.util.Using
 
 object PasswordResetEmails {
   private val logger = Logger[PasswordResetEmails.type]
   val GroupId = "password-reset-emails"
+
+  private val hours = CredentialsResetToken.Validity.toHours
+  private lazy val template = Using
+    .resource(Source.fromResource("password-reset-email.html"))(_.mkString)
+    .replace("{{hours}}", hours.toString)
+
+  private[email] def body(link: String): EmailBody = {
+    val escaped = link.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+    EmailBody(
+      s"""Use this link to choose a new password for Video Downloader:
+         |
+         |$link
+         |
+         |This link expires in $hours hours and can be used once.
+         |If you didn't request a password reset, you can ignore this email.""".stripMargin,
+      template.replace("{{link}}", escaped)
+    )
+  }
 
   private def invalidRecipient(error: Throwable): Boolean = error match {
     case _: AddressException | _: IllegalArgumentException => true
@@ -44,16 +64,7 @@ object PasswordResetEmails {
         _ <- reset.traverse_ { reset =>
           val link =
             s"$resetUrl#userId=${URLEncoder.encode(reset.userId, UTF_8)}&token=${URLEncoder.encode(reset.token, UTF_8)}"
-          val send = mail.send(
-            request.email,
-            "Reset your Video Downloader password",
-            s"""Use this link to choose a new password for Video Downloader:
-             |
-             |$link
-             |
-             |This link expires in ${CredentialsResetToken.Validity.toHours} hours and can be used once.
-             |If you didn't request a password reset, you can ignore this email.""".stripMargin
-          )
+          val send = mail.send(request.email, "Reset your Video Downloader password", body(link))
 
           // Retry the same message and link. Never include provider exceptions (which may contain the recipient) in logs.
           Stream

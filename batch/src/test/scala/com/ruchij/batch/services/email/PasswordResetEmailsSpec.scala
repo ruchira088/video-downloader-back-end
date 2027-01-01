@@ -42,8 +42,8 @@ class PasswordResetEmailsSpec extends AnyFlatSpec with Matchers {
           def delete(userId: String, token: String) = events.update(_ :+ "delete").as(1)
         }
         mail = new EmailService[IO] {
-          def send(to: String, subject: String, body: String) =
-            events.modify(log => (log :+ body, log.count(_.contains("token=")))).flatMap { attempts =>
+          def send(to: String, subject: String, body: EmailBody) =
+            events.modify(log => (log :+ body.text, log.count(_.contains("token=")))).flatMap { attempts =>
               if (attempts < failures) IO.raiseError(error) else IO.unit
             }
         }

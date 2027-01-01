@@ -97,6 +97,12 @@ class PasswordResetSpec extends AnyFlatSpec with Matchers {
         link <- IO.fromOption(text.linesIterator.find(_.startsWith("http://localhost:5173/reset-password#")))(
           new AssertionError("Missing link")
         )
+        html <- IO.fromEither(message.hcursor.get[String]("HTML"))
+        _ <- IO.delay {
+          html must include("href=\"" + link.replace("&", "&amp;") + "\"")
+          html must include("4 hours")
+          html must not include "{{"
+        }
         params = org.http4s.Query.unsafeFromString(link.split("#").last).params
         token = params("token")
         reset = Request[IO](Method.PUT, uri"/users/id" / params("userId") / "reset-password")

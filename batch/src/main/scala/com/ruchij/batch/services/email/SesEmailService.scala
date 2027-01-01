@@ -15,11 +15,15 @@ private[email] final class SesEmailService[F[_]: Async](client: SesV2AsyncClient
     extends EmailService[F] {
   private def text(value: String): Content = Content.builder().charset("UTF-8").data(value).build()
 
-  override def send(to: String, subject: String, body: String): F[Unit] =
+  override def send(to: String, subject: String, body: EmailBody): F[Unit] =
     Async[F]
       .fromCompletableFuture(Async[F].delay {
         val recipient = EmailService.address(to).getAddress
-        val message = Message.builder().subject(text(subject)).body(Body.builder().text(text(body)).build()).build()
+        val message = Message
+          .builder()
+          .subject(text(subject))
+          .body(Body.builder().text(text(body.text)).html(text(body.html)).build())
+          .build()
         val request = SendEmailRequest
           .builder()
           .fromEmailAddress(sender)
