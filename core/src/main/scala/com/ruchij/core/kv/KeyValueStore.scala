@@ -16,5 +16,8 @@ trait KeyValueStore[F[_]] {
     maybeTtl: Option[FiniteDuration]
   ): F[InsertionResult]
 
+  /** Gets and removes the value in one atomic step, so only one of many concurrent callers receives it */
+  def take[K: KVEncoder[F, *], V: KVDecoder[F, *]](key: K): F[Option[V]]
+
   def remove[K: KVEncoder[F, *]](key: K): F[DeletionResult]
 }

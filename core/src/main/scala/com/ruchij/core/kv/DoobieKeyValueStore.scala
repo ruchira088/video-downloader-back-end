@@ -43,6 +43,16 @@ class DoobieKeyValueStore[F[_]: MonadThrow: Clock, G[_]](keyValueDao: KeyValueDa
       _ <- transaction(keyValueDao.insert(encodedKey, encodedValue, expiresAt))
     } yield ()
 
+  override def take[K: KVEncoder[F, *], V: KVDecoder[F, *]](key: K): F[Option[V]] =
+    for {
+      encodedKey <- KVEncoder[F, K].encode(key)
+      now <- Clock[F].timestamp
+      takenValue <- transaction(keyValueDao.take(encodedKey, now))
+      value <- takenValue.flatTraverse { stringValue =>
+        KVDecoder[F, V].decode(stringValue).map(Option.apply).handleError(_ => None)
+      }
+    } yield value
+
   override def remove[K: KVEncoder[F, *]](key: K): F[Unit] =
     for {
       encodedKey <- KVEncoder[F, K].encode(key)

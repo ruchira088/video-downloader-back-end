@@ -47,6 +47,20 @@ class KeySpacedKeyValueStoreSpec extends AnyFlatSpec with Matchers {
     } yield (): Unit
   }
 
+  "take" should "return and remove the value stored under the key space's prefix" in runIO {
+    val keyValueStore = new InMemoryKeyValueStore[IO]
+    val keySpacedKeyValueStore = new KeySpacedKeyValueStore(PersonKeySpace, keyValueStore)
+    val person = Person(1, "John", "Smith")
+
+    for {
+      _ <- keySpacedKeyValueStore.put(PersonKey(1), person)
+      taken <- keySpacedKeyValueStore.take(PersonKey(1))
+    } yield {
+      taken mustBe Some(person)
+      keyValueStore.data.keys().asScala.toList mustBe List.empty
+    }
+  }
+
 }
 
 object KeySpacedKeyValueStoreSpec {
