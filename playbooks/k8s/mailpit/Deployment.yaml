@@ -20,6 +20,12 @@ spec:
       containers:
         - name: mailpit-container
           image: axllent/mailpit:v1.27.8
+          env:
+            # The inbox holds working reset links and has no login, so it only listens inside the pod. Otherwise the
+            # API and batch, which fetch URLs that users give them, could be made to read it. kubectl port-forward
+            # still reaches it.
+            - name: MP_UI_BIND_ADDR
+              value: "127.0.0.1:8025"
           resources:
             requests:
               cpu: 10m
@@ -29,19 +35,15 @@ spec:
           ports:
             - name: smtp
               containerPort: 1025
-            - name: http
-              containerPort: 8025
           readinessProbe:
-            httpGet:
-              port: http
-              path: /readyz
+            exec:
+              command: ["/mailpit", "readyz"]
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
           livenessProbe:
-            httpGet:
-              port: http
-              path: /livez
+            tcpSocket:
+              port: smtp
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 6

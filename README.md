@@ -327,8 +327,8 @@ With `EMAIL_PROVIDER=ses`, the batch worker uses the AWS SDK's async `SendEmail`
 The SDK resolves credentials through its default provider chain. Mailpit uses unauthenticated SMTP.
 
 Staging and development deploys send to a Mailpit in their own namespace instead. Its inbox holds working reset links,
-so the ingress does not expose it. To read it at <http://localhost:8025>, run
-`kubectl port-forward -n video-downloader-back-end-staging service/mailpit-service 8025`.
+so it only listens inside its pod. To read it at <http://localhost:8025>, run
+`kubectl port-forward -n video-downloader-back-end-staging deployment/mailpit-deployment 8025`.
 
 Production requires the home K3s OIDC provider (`oidc.home.ruchij.com`) in IAM and a verified `ruchij.com` SES
 identity in `ap-southeast-2`. Ensure SES can send to unverified recipients. Apply the Terraform project before

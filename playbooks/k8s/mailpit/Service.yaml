@@ -12,6 +12,3 @@ spec:
     - name: smtp
       port: 1025
       targetPort: smtp
-    - name: http
-      port: 8025
-      targetPort: http
