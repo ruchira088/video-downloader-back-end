@@ -35,6 +35,7 @@ API for video management, metadata handling, user authentication, and batch proc
 | AWS | AWS SDK for Java 2.61.4 (SQS, DynamoDB, SES v2 and STS) |
 | Email | Amazon SES v2 (production), Eclipse Angus Jakarta Mail 2.0.5 and Mailpit 1.27.8 (everywhere else) |
 | Networking | Netty 4.1.140.Final (every module pinned to one version for the AWS SDK and Redis clients) |
+| Passkeys | Yubico java-webauthn-server 2.10.1 |
 | Metrics | Micrometer 1.18.1 (Prometheus, Grafana) |
 | Testing | ScalaTest 3.2.20, ScalaMock 7.6.3, Cats Effect Testkit 3.7.1 |
 
@@ -203,6 +204,8 @@ Copy `key.pem` and `cert.pem` to `nginx/ssl/`
 | `KAFKA_PREFIX` | Kafka topic/group prefix | `local` |
 | `SCHEMA_REGISTRY` | Avro Schema Registry URL | - |
 | `SESSION_DURATION` | Auth session timeout | - |
+| `PASSKEY_RELYING_PARTY_ID` | Domain passkeys belong to (changing it invalidates them all) | `localhost` |
+| `PASSKEY_ORIGINS` | Front-end origins that may use passkeys | `https://localhost;http://localhost:5173` |
 | `METRICS_HOST` | Metrics server bind address | `0.0.0.0` |
 | `METRICS_PORT` | Metrics server port (must match the K8s `metrics` port if changed) | `9002` |
 | `FALLBACK_SYNC_ENABLED` | Sync videos to the AWS fallback (requires the four settings below) | `false` |

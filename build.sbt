@@ -21,7 +21,7 @@ scalacOptions += "-Wconf:src=src_managed/.*:s"
 Compile / scalacOptions ++= Seq("-Wnonunit-statement", "-Wvalue-discard")
 Test / scalacOptions --= Seq("-Wnonunit-statement", "-Wvalue-discard")
 resolvers ++= Seq("Confluent" at "https://packages.confluent.io/maven/", "jitpack" at "https://jitpack.io")
-dependencyOverrides ++= nettyOverrides
+dependencyOverrides ++= nettyOverrides ++ webauthnOverrides
 Test / parallelExecution := true
 Test / testForkedParallel := true
 
@@ -98,7 +98,16 @@ lazy val api =
     .settings(
       Test / fork := true,
       libraryDependencies ++=
-        Seq(http4sEmberServer, postgresql, pureconfig, jbcrypt, logbackClassic, awsSqs, awsDynamoDb) ++ circe ++
+        Seq(
+          http4sEmberServer,
+          postgresql,
+          pureconfig,
+          jbcrypt,
+          webauthnServer,
+          logbackClassic,
+          awsSqs,
+          awsDynamoDb
+        ) ++ circe ++
           Seq(circeLiteral, pegdown, catsEffectTestkit).map(_ % Test),
       // The JSON contract shared with fallback-api/. As a resource directory its files are tracked inputs, so the
       // incremental `test` reruns the contract suites when a fixture changes. They land at the classpath root.
