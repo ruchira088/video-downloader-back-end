@@ -223,6 +223,7 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
     var releasedByOwners: List[String] = List.empty
     var assignedTasks: List[(String, String)] = List.empty
     var statusUpdates: List[(String, WorkerStatus)] = List.empty
+    var restoredWorkers: List[String] = List.empty
     var allStatusUpdates: List[WorkerStatus] = List.empty
     var cleanedUpWorkers: List[Worker] = List.empty
     var heartbeatUpdates: List[(String, Instant)] = List.empty
@@ -261,6 +262,12 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
       statusUpdates = statusUpdates :+ (workerId, status)
       IO.pure(1)
     }
+
+    override def restoreDeletedWorker(workerId: String): IO[Int] =
+      IO.delay {
+        restoredWorkers = restoredWorkers :+ workerId
+        1
+      }
 
     override def updateWorkerStatuses(status: WorkerStatus): IO[Seq[Worker]] = {
       allStatusUpdates = allStatusUpdates :+ status
@@ -613,6 +620,23 @@ class SchedulerImplSpec extends AnyFlatSpec with MockFactory with Matchers {
       // Workers 02 and 03 should be marked as Deleted
       val deletedWorkers = workerDao.statusUpdates.filter(_._2 == WorkerStatus.Deleted)
       deletedWorkers.map(_._1).toSet mustBe Set("worker-02", "worker-03")
+    }
+  }
+
+  it should "restore only the deleted workers that are needed again when increasing maxConcurrentDownloads" in runIO {
+    given clock: Clock[IO] = defaultClock
+    val workerDao = new StubWorkerDao
+    workerDao.workers = List(
+      Worker("worker-00", WorkerStatus.Available, None, None, None, None),
+      Worker("worker-01", WorkerStatus.Paused, None, None, None, None),
+      Worker("worker-02", WorkerStatus.Deleted, None, None, None, None),
+      Worker("worker-03", WorkerStatus.Deleted, None, None, None, None)
+    )
+
+    createScheduler(workerDao, createWorkerConfiguration(maxConcurrentDownloads = 3)).init.map { _ =>
+      workerDao.restoredWorkers mustBe List("worker-02")
+      workerDao.statusUpdates mustBe empty
+      workerDao.workers.size mustBe 4
     }
   }
 

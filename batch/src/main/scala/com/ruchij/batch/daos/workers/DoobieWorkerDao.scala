@@ -32,6 +32,18 @@ class DoobieWorkerDao(schedulingDao: SchedulingDao[ConnectionIO]) extends Worker
   override def setStatus(workerId: String, workerStatus: WorkerStatus): ConnectionIO[Int] =
     sql"UPDATE worker SET status = $workerStatus WHERE id = $workerId".update.run
 
+  override def restoreDeletedWorker(workerId: String): ConnectionIO[Int] =
+    sql"""
+      UPDATE worker
+        SET
+          task_assigned_at = NULL,
+          heart_beat_at = NULL,
+          scheduled_video_id = NULL,
+          status = ${WorkerStatus.Available},
+          owner = NULL
+        WHERE id = $workerId AND status = ${WorkerStatus.Deleted}
+    """.update.run
+
   override def insert(worker: Worker): ConnectionIO[Int] =
     sql"""
       INSERT INTO worker(id, status, heart_beat_at, task_assigned_at, scheduled_video_id, owner)

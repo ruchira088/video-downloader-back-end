@@ -199,14 +199,18 @@ class BatchSchedulingServiceImpl[F[_]: Async: Clock, T[_]: MonadThrow](
               logger
                 .info[F](s"Deleting video file for ScheduledVideoDownload with id=$id")
                 .productR {
+                  // An unfinished download can have several files, such as separate video and audio formats, partial
+                  // files and resume metadata. They are named <id>.<extension> or <id>-<name>.
                   repositoryService
                     .list(storageConfiguration.videoFolder)
-                    .find { path =>
-                      path.split("/").toList.lastOption.exists(_.startsWith(id))
+                    .filter { path =>
+                      path.split("/").lastOption.exists { fileName =>
+                        fileName.startsWith(s"$id.") || fileName.startsWith(s"$id-")
+                      }
                     }
-                    .evalMap(repositoryService.delete)
                     .compile
-                    .drain
+                    .toList
+                    .flatMap(_.traverse_(repositoryService.delete))
                 }
 
             } else Applicative[F].unit

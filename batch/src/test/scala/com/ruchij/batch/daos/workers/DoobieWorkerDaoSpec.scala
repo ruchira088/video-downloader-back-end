@@ -137,6 +137,55 @@ abstract class DoobieWorkerDaoSpec extends AnyFlatSpec with Matchers with Option
     } yield ()
   }
 
+  "restoreDeletedWorker" should "let a worker that was deleted during a download take tasks again" in runTest {
+    fixture =>
+      val dao = fixture.workerDao
+      val timestamp = fixture.timestamp
+
+      fixture
+        .transaction {
+          for {
+            _ <- insertScheduledVideo("video-01", timestamp, SchedulingStatus.Acquired)
+            _ <- dao.insert(Worker("worker-01", WorkerStatus.Available, None, None, None, None))
+            _ <- dao.reserveWorker("worker-01", "old-owner", timestamp)
+            _ <- dao.assignTask("worker-01", "video-01", "old-owner", timestamp)
+            _ <- dao.setStatus("worker-01", WorkerStatus.Deleted)
+
+            restored <- dao.restoreDeletedWorker("worker-01")
+            worker <- dao.getById("worker-01")
+            _ <- fixture.schedulingDao.updateSchedulingStatusById("video-01", SchedulingStatus.Acquired, timestamp)
+            _ <- dao.reserveWorker("worker-01", "new-owner", timestamp)
+            assigned <- dao.assignTask("worker-01", "video-01", "new-owner", timestamp)
+          } yield (restored, worker, assigned)
+        }
+        .flatMap { case (restored, worker, assigned) =>
+          IO.delay {
+            restored mustBe 1
+            worker.value mustBe Worker("worker-01", WorkerStatus.Available, None, None, None, None)
+            assigned.value.owner mustBe Some("new-owner")
+            assigned.value.scheduledVideoDownload.value.videoMetadata.id mustBe "video-01"
+          }
+        }
+  }
+
+  it should "leave workers that are not deleted alone" in runTest { fixture =>
+    val paused = Worker("worker-01", WorkerStatus.Paused, None, None, None, None)
+
+    fixture
+      .transaction {
+        fixture.workerDao
+          .insert(paused)
+          .flatMap(_ => fixture.workerDao.restoreDeletedWorker("worker-01"))
+          .flatMap(restored => fixture.workerDao.getById("worker-01").map(restored -> _))
+      }
+      .flatMap { case (restored, worker) =>
+        IO.delay {
+          restored mustBe 0
+          worker.value mustBe paused
+        }
+      }
+  }
+
   "idleWorker" should "return an available worker" in runTest { fixture =>
     val worker1 = Worker("worker-01", WorkerStatus.Paused, None, None, None, None)
     val worker2 = Worker("worker-02", WorkerStatus.Available, None, None, None, None)

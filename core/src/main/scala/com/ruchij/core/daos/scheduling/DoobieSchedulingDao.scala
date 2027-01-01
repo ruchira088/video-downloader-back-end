@@ -427,16 +427,18 @@ object DoobieSchedulingDao extends SchedulingDao[ConnectionIO] {
               $errorId,
               $timestamp,
               $id,
-              ${rootException(throwable)},
+              ${errorMessage(throwable)},
               ${throwable.getStackTrace.map(_.toString).mkString("\n")}
             )
      """.update.run.one.as(errorId)
   }
 
-  private def rootException(throwable: Throwable): String =
-    Option(throwable.getCause).fold(throwable.getMessage) { cause =>
-      rootException(cause)
-    }
+  // The JDK HTTP client fails to connect with exceptions that have no message, but the column is NOT NULL
+  private def errorMessage(throwable: Throwable): String =
+    deepestMessage(throwable).getOrElse(throwable.toString)
+
+  private def deepestMessage(throwable: Throwable): Option[String] =
+    Option(throwable.getCause).flatMap(deepestMessage).orElse(Option(throwable.getMessage))
 
   private val schedulingSortByFieldName: SortBy => Fragment =
     sortByFieldName.orElse {

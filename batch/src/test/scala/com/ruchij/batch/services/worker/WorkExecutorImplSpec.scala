@@ -79,6 +79,7 @@ class WorkExecutorImplSpec extends AnyFlatSpec with Matchers {
     override val all: IO[Seq[Worker]] = notImplemented
     override def insert(worker: Worker): IO[Int] = notImplemented
     override def getById(workerId: String): IO[Option[Worker]] = notImplemented
+    override def restoreDeletedWorker(workerId: String): IO[Int] = notImplemented
     override def setStatus(workerId: String, workerStatus: WorkerStatus): IO[Int] = notImplemented
     override def reserveWorker(workerId: String, owner: String, timestamp: Instant): IO[Option[Worker]] = notImplemented
     override def assignTask(

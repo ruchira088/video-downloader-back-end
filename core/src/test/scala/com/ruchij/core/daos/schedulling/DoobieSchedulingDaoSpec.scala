@@ -14,10 +14,11 @@ import com.ruchij.core.services.models.{Order, SortBy}
 import com.ruchij.core.test.IOSupport.runIO
 import com.ruchij.core.test.{PostgresTestDatabase, TestDatabase}
 import com.ruchij.core.types.Clock
+import com.ruchij.core.utils.Clients
 import doobie.ConnectionIO
 import org.http4s.{MediaType, Uri}
 import org.http4s.implicits.*
-import org.scalatest.OptionValues
+import org.scalatest.{EitherValues, OptionValues}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.must.Matchers
 
@@ -26,7 +27,12 @@ import scala.language.postfixOps
 
 class PostgresDoobieSchedulingDaoSpec extends DoobieSchedulingDaoSpec with PostgresTestDatabase
 
-abstract class DoobieSchedulingDaoSpec extends AnyFlatSpec with Matchers with OptionValues with TestDatabase {
+abstract class DoobieSchedulingDaoSpec
+    extends AnyFlatSpec
+    with Matchers
+    with OptionValues
+    with EitherValues
+    with TestDatabase {
 
   def runTest(testFn: (ScheduledVideoDownload, ConnectionIO ~> IO) => IO[Unit]): Unit =
     runIO {
@@ -491,6 +497,45 @@ abstract class DoobieSchedulingDaoSpec extends AnyFlatSpec with Matchers with Op
         updated.errorInfo.value.message mustBe exception.getMessage
         updated.errorInfo.value.details mustBe exception.getStackTrace.map(_.toString).mkString("\n")
       }
+    } yield (): Unit
+  }
+
+  it should "record failures whose exceptions have no message" in runTest { (scheduledVideoDownload, transaction) =>
+    val id = scheduledVideoDownload.videoMetadata.id
+
+    Clients.create[IO](None).use { client =>
+      for {
+        timestamp <- Clock[IO].timestamp
+        // A refused connection is the JDK HTTP client's own example of an exception without a message
+        result <- client.expect[String](uri"http://localhost:1/").attempt
+        connectionFailure = result.left.value
+        _ <- IO.delay { Option(connectionFailure.getMessage) mustBe None }
+
+        retried <- transaction(DoobieSchedulingDao.scheduleRetry(id, connectionFailure, timestamp, timestamp))
+        _ <- IO.delay {
+          retried.value.status mustBe SchedulingStatus.Queued
+          retried.value.retryCount mustBe 1
+          retried.value.errorInfo.value.message mustBe connectionFailure.toString
+        }
+
+        errored <- transaction(DoobieSchedulingDao.setErrorById(id, connectionFailure, timestamp.plusMillis(1)))
+        _ <- IO.delay {
+          errored.value.status mustBe SchedulingStatus.Error
+          errored.value.errorInfo.value.message mustBe connectionFailure.toString
+        }
+      } yield (): Unit
+    }
+  }
+
+  it should "record the deepest message in the chain of causes" in runTest { (scheduledVideoDownload, transaction) =>
+    val exception = new Exception("outer", new Exception("inner", new Exception()))
+
+    for {
+      timestamp <- Clock[IO].timestamp
+      errored <- transaction {
+        DoobieSchedulingDao.setErrorById(scheduledVideoDownload.videoMetadata.id, exception, timestamp)
+      }
+      _ <- IO.delay { errored.value.errorInfo.value.message mustBe "inner" }
     } yield (): Unit
   }
 

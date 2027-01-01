@@ -15,6 +15,9 @@ trait WorkerDao[F[_]] {
 
   def setStatus(workerId: String, workerStatus: WorkerStatus): F[Int]
 
+  /** Makes a deleted worker available again, without the task and owner it may have had when it was deleted. */
+  def restoreDeletedWorker(workerId: String): F[Int]
+
   def reserveWorker(workerId: String, owner: String, timestamp: Instant): F[Option[Worker]]
 
   def assignTask(workerId: String, scheduledVideoId: String, owner: String, timestamp: Instant): F[Option[Worker]]

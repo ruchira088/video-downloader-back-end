@@ -19,10 +19,15 @@ object Cors {
       GET -> Root / "service" / "info"
     )
 
+  // In an IP address pattern such as 10.*.*.*, a wildcard must not match letters. Otherwise, it would also allow
+  // hostnames that only look like an IP address, such as 10.a.b.example.com.
+  private def wildcardRegex(host: String): String =
+    if (host.matches("[\\d.*]*\\d[\\d.*]*")) "[\\d.]+" else ".*"
+
   private def hostRegex(host: String): Set[String] =
     Set(host)
       .flatMap(origin => if (origin.startsWith("*.")) Set(origin.substring(2), origin) else Set(origin))
-      .map(origin => s"https?://${origin.replace(".", "\\.").replace("*", ".*")}(:\\d+)?$$")
+      .map(origin => s"https?://${origin.replace(".", "\\.").replace("*", wildcardRegex(origin))}(:\\d+)?$$")
 
   private def isOpenCorsPolicyRequest[F[_]](request: Request[F]): Boolean =
     OpenCorsPolicyRequests

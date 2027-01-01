@@ -510,8 +510,13 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
         val workersToCreate =
           validWorkerIds.filter(workerId => !workers.exists(_.id == workerId)).toList
 
+        // Workers that were deleted when the maximum concurrent downloads was lowered, and are needed again
+        val workersToRestore =
+          workers.filter(worker => validWorkerIds.contains(worker.id) && worker.status == WorkerStatus.Deleted)
+
         workersToDelete
           .traverse(worker => workerDao.setStatus(worker.id, WorkerStatus.Deleted))
+          .product(workersToRestore.traverse(worker => workerDao.restoreDeletedWorker(worker.id)))
           .product {
             workersToCreate.traverse { workerId =>
               workerDao
@@ -519,8 +524,8 @@ class SchedulerImpl[F[_]: Async: Clock, T[_]: MonadThrow](
                 .handleError(_ => 0)
             }
           }
-          .map { case (deletions, insertions) =>
-            deletions.sum + insertions.sum
+          .map { case ((deletions, restorations), insertions) =>
+            deletions.sum + restorations.sum + insertions.sum
           }
       }
     }

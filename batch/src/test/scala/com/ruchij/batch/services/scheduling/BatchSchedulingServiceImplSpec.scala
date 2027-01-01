@@ -603,7 +603,7 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
     }
   }
 
-  it should "delete video file when downloadedBytes > 0" in runIO {
+  it should "delete every file of the download when downloadedBytes > 0" in runIO {
     val batchServiceProvider: BatchResourcesProvider[IO] = new ContainerBatchResourcesProvider[IO]
 
     batchServiceProvider.transactor.use { transactor =>
@@ -637,13 +637,22 @@ class BatchSchedulingServiceImplSpec extends AnyFlatSpec with MockFactory with M
         timestamp <- Clock[IO].timestamp
         _ <- transactor(DoobieSchedulingDao.updateDownloadProgress(videoWithBytes.videoMetadata.id, 1024L, timestamp))
 
-        // Mock repository to return the video file and accept delete
+        id = videoWithBytes.videoMetadata.id
+        downloadFiles = List(
+          s"$id.f137.mp4",
+          s"$id.f140.m4a.part",
+          s"$id-video.mp4",
+          s"$id-video.mp4.http-download.json"
+        )
+        otherFiles = List(s"${id}0.mp4", "another-video.mp4")
+
+        // The mock fails the test if any of the other files are deleted
         _ = (repositoryService.list)
           .expects("video-folder")
-          .returning(Stream.emit(s"video-folder/${videoWithBytes.videoMetadata.id}.mp4"))
-        _ = (repositoryService.delete)
-          .expects(s"video-folder/${videoWithBytes.videoMetadata.id}.mp4")
-          .returning(IO.pure(true))
+          .returning(Stream.emits((otherFiles ++ downloadFiles).map(name => s"video-folder/$name")))
+        _ = downloadFiles.foreach { name =>
+          (repositoryService.delete).expects(s"video-folder/$name").returning(IO.pure(true)).once()
+        }
 
         deleted <- batchSchedulingService.deleteById(videoWithBytes.videoMetadata.id)
         _ <- IO.delay {

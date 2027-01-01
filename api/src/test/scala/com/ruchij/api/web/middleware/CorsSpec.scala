@@ -90,6 +90,20 @@ class CorsSpec extends AnyFlatSpec with Matchers {
     }
   }
 
+  it should "only allow IP addresses for an IP address pattern" in runIO {
+    val corsApp = Cors[IO](Set("10.*.*.*", "192.168.*.*"))(testApp)
+    val allowed = List("http://10.0.12.255", "https://10.1.2.3:8443", "http://192.168.1.20")
+    val rejected =
+      List("https://10.a.b.evil.com", "https://192.168.evil.com", "http://11.1.2.3")
+
+    for {
+      _ <- allowed.traverse { origin =>
+        corsApp.run(request(Method.GET, uri"/test", origin)).map(response => mustAllow(response, origin))
+      }
+      responses <- rejected.traverse(origin => corsApp.run(request(Method.GET, uri"/test", origin)))
+    } yield responses.foreach(mustReject)
+  }
+
   it should "allow any origin with credentials on exactly the open endpoints" in runIO {
     val corsApp = Cors[IO](Set("example.com"))(testApp)
     val openEndpoints =
