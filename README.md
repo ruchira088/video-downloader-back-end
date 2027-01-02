@@ -230,8 +230,8 @@ The stack creates the user but never its access keys. `terraform/fallback-sync.t
 stores them in Secrets Manager as `video-downloader/<staging|prod>/fallback-sync`, together with the stack's queue URLs
 and table name, as a JSON object keyed by the environment variables above. Apply it once both stacks are deployed.
 The staging and production deploy playbooks then set all of these on the API for a stage whose `fallback_sync`
-entry in `playbooks/tasks/configs-and-secrets.yml` is enabled. Both are off until you enable them; dev-branch deploys
-never sync. When enabling it:
+entry in `playbooks/tasks/configs-and-secrets.yml` is enabled. Both are enabled; dev-branch deploys never sync. For a
+new stage:
 
 - Point each fallback stack at exactly one database. The reconcile removes every video in the table that its own
   database doesn't have, so two databases (e.g. a dev branch and production) sharing a table remove each other's
