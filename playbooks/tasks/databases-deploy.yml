@@ -8,6 +8,7 @@
     aws_ssm_k8s_config: "{{ '/infrastructure/prod/k8s/config' if env == 'production' else '/infrastructure/dev/k8s/config' }}"
 
 - name: Set database config values and secrets
+  no_log: true
   set_fact:
     databases:
       postgres:

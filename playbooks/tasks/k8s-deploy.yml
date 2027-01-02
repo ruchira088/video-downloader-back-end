@@ -21,7 +21,8 @@
           - host_path: /home/ruchira/Data/video-downloader/development/main/images
             pod_mount_path: /home/images
 
-- set_fact:
+- no_log: true
+  set_fact:
     aws_ssm_k8s_config: "{{ k8s_vars[env].aws_ssm_k8s_config }}"
     host_path_mappings: "{{ k8s_vars[env].host_path_mappings }}"
     ghcr_credentials: "{{ lookup('aws_ssm', '/github/ghcr/docker-config', region='ap-southeast-2') }}"

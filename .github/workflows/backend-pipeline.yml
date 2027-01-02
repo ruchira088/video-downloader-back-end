@@ -113,7 +113,7 @@ jobs:
           role-to-assume: "arn:aws:iam::365562660444:role/github_iam_role"
 
       - name: Deploy to dev
-        run: ansible-playbook -vvv playbooks/dev-deploy.yml
+        run: ansible-playbook playbooks/dev-deploy.yml
 
   deploy-to-staging:
     name: Deploy to staging
@@ -148,7 +148,7 @@ jobs:
           role-to-assume: "arn:aws:iam::365562660444:role/github_iam_role"
 
       - name: Deploy to staging
-        run: ansible-playbook -vvv playbooks/staging-deploy.yml
+        run: ansible-playbook playbooks/staging-deploy.yml
 
   deploy-to-production:
     name: Deploy to production
@@ -183,7 +183,7 @@ jobs:
           role-to-assume: "arn:aws:iam::365562660444:role/github_iam_role"
 
       - name: Deploy to production
-        run: ansible-playbook -vvv playbooks/production-deploy.yml
+        run: ansible-playbook playbooks/production-deploy.yml
 
   send-notification:
     runs-on: ubuntu-latest
